@@ -1,5 +1,10 @@
+
 import type { ApiResponse, Food } from "../types/food";
 import { delay } from "../utils/delay";
+
+// ==========================================
+// 1. DATA MENU LOKAL (FALLBACK)
+// ==========================================
 
 const MOCK_FOODS: Food[] = [
   {
@@ -36,26 +41,34 @@ const MOCK_FOODS: Food[] = [
   },
 ];
 
-// 1. Custom Async Function: Promise, resolve(), dan reject()
-export function fetchMenuLocal(
-  isSuccess: boolean = true,
-): Promise<ApiResponse<Food[]>> {
-  return new Promise(async (resolve, reject) => {
-    await delay(1000);
+// ==========================================
+// 2. CUSTOM ASYNC FUNCTION
+// Promise, resolve(), dan reject()
+// ==========================================
 
-    if (isSuccess) {
-      resolve({
-        success: true,
-        data: MOCK_FOODS,
-        message: "Menu berhasil dimuat",
-      });
-    } else {
-      reject(new Error("Gagal mengambil data menu dari server"));
-    }
+export function fetchMenuLocal(
+  isSuccess: boolean = true
+): Promise<ApiResponse<Food[]>> {
+  return new Promise((resolve, reject) => {
+    delay(1000).then(() => {
+      if (isSuccess) {
+        resolve({
+          success: true,
+          data: MOCK_FOODS,
+          message: "Menu berhasil dimuat",
+        });
+      } else {
+        reject(new Error("Gagal mengambil data menu dari server"));
+      }
+    });
   });
 }
 
-// 2. Pre-built Async Function: async/await dan fetch()
+// ==========================================
+// 3. PRE-BUILT ASYNC FUNCTION
+// async/await dan fetch()
+// ==========================================
+
 export async function checkServerStatus(): Promise<{ status: string }> {
   const response = await fetch("https://dummyjson.com/test");
 
@@ -66,7 +79,10 @@ export async function checkServerStatus(): Promise<{ status: string }> {
   return await response.json();
 }
 
-// Bentuk data produk dari DummyJSON
+// ==========================================
+// 4. INTERFACE DATA DUMMYJSON
+// ==========================================
+
 interface DummyProduct {
   id: number;
   title: string;
@@ -79,42 +95,93 @@ interface DummyProductsResponse {
   products: DummyProduct[];
 }
 
-// 3. Mengambil data makanan dan minuman dari External API
+// ==========================================
+// 5. MENGAMBIL MENU DARI EXTERNAL API
+// ==========================================
+
 export async function fetchMenuFromAPI(): Promise<ApiResponse<Food[]>> {
-  const [foodResponse, drinkResponse] = await Promise.all([
-    fetch("https://dummyjson.com/products/category/groceries?limit=10"),
-    fetch("https://dummyjson.com/products/category/beverages?limit=10"),
-  ]);
+  try {
+    // Mengambil produk groceries dari DummyJSON
+    const response = await fetchWithTimeout(
+      "https://dummyjson.com/products/category/groceries?limit=30"
+    );
 
-  if (!foodResponse.ok || !drinkResponse.ok) {
-    throw new Error("Gagal mengambil menu dari External API");
+    if (!response.ok) {
+      throw new Error("Gagal mengambil menu dari External API");
+    }
+
+    const result: DummyProductsResponse = await response.json();
+
+    // Kata kunci untuk mendeteksi minuman
+    const drinkKeywords = [
+      "drink",
+      "juice",
+      "milk",
+      "coffee",
+      "tea",
+      "water",
+      "soda",
+      "cola",
+      "beverage",
+    ];
+
+    // Mengubah data API menjadi format Food
+    const foods: Food[] = result.products.map((product) => {
+      const productName = product.title.toLowerCase();
+
+      const isDrink = drinkKeywords.some((keyword) =>
+        productName.includes(keyword)
+      );
+
+      return {
+        id: product.id,
+        name: product.title,
+        description: product.description,
+        price: Math.round(product.price * 16000),
+        category: isDrink ? "Minuman" : "Makanan",
+        emoji: isDrink ? "🥤" : "🍱",
+      };
+    });
+
+    return {
+      success: true,
+      data: foods,
+      message: "Menu berhasil diambil dari External API",
+    };
+
+  } catch (error) {
+    console.error("Gagal mengambil data API:", error);
+
+    // Menggunakan menu lokal jika API gagal
+    const fallback = await fetchMenuLocal();
+
+    return {
+      success: true,
+      data: fallback.data,
+      message: "Menggunakan menu lokal karena API tidak dapat dijangkau",
+    };
   }
+}
 
-  const foodResult: DummyProductsResponse = await foodResponse.json();
-  const drinkResult: DummyProductsResponse = await drinkResponse.json();
+// ==========================================
+// 6. FETCH DENGAN TIMEOUT
+// ==========================================
 
-  // Mengubah data API menjadi objek Food
-  const foods: Food[] = foodResult.products.map((product) => ({
-    id: product.id,
-    name: product.title,
-    description: product.description,
-    price: Math.round(product.price * 16000),
-    category: "Makanan",
-    emoji: "🍱",
-  }));
+async function fetchWithTimeout(
+  url: string,
+  timeoutMs: number = 10000
+): Promise<Response> {
+  const controller = new AbortController();
 
-  const drinks: Food[] = drinkResult.products.map((product) => ({
-    id: product.id,
-    name: product.title,
-    description: product.description,
-    price: Math.round(product.price * 16000),
-    category: "Minuman",
-    emoji: "🥤",
-  }));
+  const timeoutId = setTimeout(() => {
+    controller.abort();
+  }, timeoutMs);
 
-  return {
-    success: true,
-    data: [...foods, ...drinks],
-    message: "Menu berhasil diambil dari External API",
-  };
+  try {
+    return await fetch(url, {
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(timeoutId);
+  }
 }

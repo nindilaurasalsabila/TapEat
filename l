@@ -1,0 +1,2 @@
+EXPO_PUBLIC_SUPABASE_URL= https://vhwutkkmjirnkeadagoc.supabase.co/rest/v1/
+EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY= sb_publishable_10qSUubsepIN69Ni82_ZVQ_6SBXI7Gw

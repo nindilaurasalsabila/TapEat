@@ -1,7 +1,15 @@
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
-import { styles } from "./styles";
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+} from "react-native";
+import { useAuth } from "../contexts/AuthContext";
+import { styles } from "../styles/styles";
 
 import { fetchMenuFromAPI } from "../services/foodService";
 import type { Food } from "../types/food";
@@ -12,6 +20,7 @@ function formatPrice(price: number): string {
 
 export default function Index() {
   const router = useRouter();
+  const { user, authLoading, signOut } = useAuth();
 
   // Menyimpan data makanan dari API
   const [foods, setFoods] = useState<Food[]>([]);
@@ -50,6 +59,19 @@ export default function Index() {
     return food.category === selectedCategory;
   });
 
+  const handleLogout = () => {
+    Alert.alert("Konfirmasi", "Anda yakin ingin keluar?", [
+      { text: "Batal", style: "cancel" },
+      {
+        text: "Keluar",
+        onPress: async () => {
+          const error = await signOut();
+          if (error) Alert.alert("Gagal keluar", error);
+        },
+      },
+    ]);
+  };
+
   return (
     <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
       {/* HEADER */}
@@ -61,9 +83,17 @@ export default function Index() {
           </Text>
         </View>
 
-        <View style={styles.logoIcon}>
-          <Text style={styles.logoEmoji}>🍴</Text>
-        </View>
+        <Pressable
+          style={[styles.logoIcon, { opacity: authLoading ? 0.6 : 1 }]}
+          onPress={handleLogout}
+          disabled={authLoading}
+        >
+          {authLoading ? (
+            <ActivityIndicator size="small" color="#171717" />
+          ) : (
+            <Text style={styles.logoEmoji}>👤</Text>
+          )}
+        </Pressable>
       </View>
 
       {/* WELCOME */}
@@ -199,6 +229,23 @@ export default function Index() {
         <Text style={styles.footerCopyright}>
           © 2026 TapEat • Kantin Teknik UMM
         </Text>
+      </View>
+
+      {/* TOMBOL KELUAR AKUN */}
+      <View style={{ padding: 16 }}>
+        <Pressable
+          style={{
+            backgroundColor: "#FF3B30",
+            borderRadius: 8,
+            paddingVertical: 12,
+            alignItems: "center",
+          }}
+          onPress={handleLogout}
+        >
+          <Text style={{ color: "#FFFFFF", fontWeight: "bold" }}>
+            Keluar Akun
+          </Text>
+        </Pressable>
       </View>
     </ScrollView>
   );
