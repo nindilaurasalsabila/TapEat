@@ -1,16 +1,16 @@
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
-  Text,
-  TextInput,
-  View,
+    ActivityIndicator,
+    Alert,
+    Pressable,
+    Text,
+    TextInput,
+    View,
 } from "react-native";
 import { useAuth } from "../contexts/AuthContext";
-import { styles } from "../styles/styles";
 import { isSupabaseConfigured, supabaseConfigError } from "../services/supabase";
+import { styles } from "../styles/styles";
 
 export default function AuthScreen() {
   const router = useRouter();

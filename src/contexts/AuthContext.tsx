@@ -1,17 +1,17 @@
 import type { Session, User } from "@supabase/supabase-js";
 import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-  type PropsWithChildren,
+    createContext,
+    useCallback,
+    useContext,
+    useEffect,
+    useMemo,
+    useState,
+    type PropsWithChildren,
 } from "react";
 import {
-  isSupabaseConfigured,
-  supabase,
-  supabaseConfigError,
+    isSupabaseConfigured,
+    supabase,
+    supabaseConfigError,
 } from "../services/supabase";
 
 type AuthContextValue = {
