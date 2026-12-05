@@ -73,12 +73,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
       if (!isSupabaseConfigured || !supabase) return supabaseConfigError;
 
       const { data, error } = await supabase.auth.signInWithPassword({
-      email: email.trim(),
-      password,
-});
-
-console.log("LOGIN ERROR:", error);
-console.log("LOGIN SESSION:", data.session);
+        email: email.trim(),
+        password,
+      });
 
       if (!error) {
         const activeSession = data.session;

@@ -1,7 +1,8 @@
-import { useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Image,
   Modal,
   Pressable,
   ScrollView,
@@ -11,11 +12,13 @@ import {
 } from "react-native";
 
 import { useAuth } from "../contexts/AuthContext";
+import { useCart } from "../contexts/CartContext";
 import {
   getAccountHistory,
   saveAccountEmail,
 } from "../services/accountHistory";
 import { fetchMenuFromAPI } from "../services/foodService";
+import { supabase } from "../services/supabase";
 import { styles } from "../styles/styles";
 import type { Food } from "../types/food";
 
@@ -25,7 +28,16 @@ function formatPrice(price: number): string {
 
 export default function Index() {
   const router = useRouter();
+  const routeParams = useLocalSearchParams<{ table?: string | string[] }>();
+  const rawTable = routeParams.table;
+  const activeTable = Array.isArray(rawTable) ? rawTable[0] : rawTable;
+  const selectedTable =
+    typeof activeTable === "string" && /^\d{1,3}$/.test(activeTable)
+      ? activeTable
+      : null;
+
   const { user, authLoading, signIn, signOut } = useAuth();
+  const { itemCount, total } = useCart();
 
   const [foods, setFoods] = useState<Food[]>([]);
   const [selectedCategory, setSelectedCategory] = useState("Semua");
@@ -46,6 +58,59 @@ export default function Index() {
   const [switchPassword, setSwitchPassword] = useState("");
   const [switchMessage, setSwitchMessage] = useState("");
   const [switchLoading, setSwitchLoading] = useState(false);
+
+  // Foto profil pengguna yang tersimpan di Supabase
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+
+  // Memuat ulang foto profil setiap kali halaman beranda aktif
+  // Misalnya setelah pengguna kembali dari halaman Foto Profil.
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+
+      const loadProfilePhoto = async () => {
+        if (!supabase || !user?.id) {
+          if (active) setAvatarUrl(null);
+          return;
+        }
+
+        try {
+          const { data, error } = await supabase
+            .from("tapeat_profiles")
+            .select("avatar_path, updated_at")
+            .eq("user_id", user.id)
+            .maybeSingle();
+
+          if (error) throw error;
+          if (!active) return;
+
+          if (!data?.avatar_path) {
+            setAvatarUrl(null);
+            return;
+          }
+
+          const { data: publicData } = supabase.storage
+            .from("avatars")
+            .getPublicUrl(data.avatar_path);
+
+          const version = data.updated_at
+            ? new Date(data.updated_at).getTime()
+            : Date.now();
+
+          setAvatarUrl(`${publicData.publicUrl}?v=${version}`);
+        } catch (err) {
+          console.error("Gagal memuat foto profil di beranda:", err);
+          if (active) setAvatarUrl(null);
+        }
+      };
+
+      void loadProfilePhoto();
+
+      return () => {
+        active = false;
+      };
+    }, [user?.id]),
+  );
 
   // Mengambil menu dari API
   useEffect(() => {
@@ -105,7 +170,6 @@ export default function Index() {
     };
   }, [profileVisible, user?.email]);
 
-  // Filter makanan berdasarkan kategori
   const filteredFoods = foods.filter((food) => {
     if (selectedCategory === "Semua") return true;
     return food.category === selectedCategory;
@@ -210,13 +274,21 @@ export default function Index() {
           </View>
 
           <Pressable
-            style={styles.logoIcon}
+            style={[styles.logoIcon, { overflow: "hidden" }]}
             onPress={() => {
               setLogoutMessage("");
               setProfileVisible(true);
             }}
           >
-            <Text style={styles.logoEmoji}>👤</Text>
+            {avatarUrl ? (
+              <Image
+                source={{ uri: avatarUrl }}
+                style={{ width: 44, height: 44, borderRadius: 22 }}
+                resizeMode="cover"
+              />
+            ) : (
+              <Text style={styles.logoEmoji}>👤</Text>
+            )}
           </Pressable>
         </View>
 
@@ -234,125 +306,335 @@ export default function Index() {
           </Text>
         </View>
 
-        {/* FILTER CATEGORY */}
-        <View
-          style={{
-            flexDirection: "row",
-            marginBottom: 16,
-            gap: 8,
-          }}
-        >
-          {["Semua", "Makanan", "Minuman"].map((cat) => (
-            <Pressable
-              key={cat}
-              style={[
-                styles.menuBadge,
-                selectedCategory === cat && {
-                  backgroundColor: "#171717",
-                },
-              ]}
-              onPress={() => setSelectedCategory(cat)}
-            >
-              <Text
-                style={[
-                  styles.menuBadgeText,
-                  selectedCategory === cat && {
-                    color: "#FFFFFF",
-                  },
-                ]}
-              >
-                {cat}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-
-        {/* MENU HEADER */}
-        <View style={styles.menuHeader}>
-          <View>
-            <Text style={styles.sectionTitle}>Menu Pilihan</Text>
-            <Text style={styles.sectionSubtitle}>
-              Menampilkan kategori: {selectedCategory}
-            </Text>
-          </View>
-
-          <View style={styles.menuBadge}>
-            <Text style={styles.menuBadgeText}>
-              {filteredFoods.length} Menu
-            </Text>
-          </View>
-        </View>
-
-        {/* LOADING */}
-        {loading && (
-          <Text style={{ textAlign: "center", marginVertical: 20 }}>
-            Sedang memuat menu...
-          </Text>
-        )}
-
-        {/* ERROR */}
-        {!loading && error && (
-          <Text
+        {selectedTable === null ? (
+          /* BELUM MEMILIH MEJA: WAJIB SCAN QR SEBELUM MELIHAT MENU */
+          <View
             style={{
-              color: "red",
-              textAlign: "center",
-              marginVertical: 20,
+              backgroundColor: "#FFFFFF",
+              borderWidth: 1,
+              borderColor: "#DCE7F1",
+              borderRadius: 18,
+              padding: 22,
+              marginTop: 20,
+              marginBottom: 20,
+              alignItems: "center",
             }}
           >
-            {error}
-          </Text>
-        )}
+            <View
+              style={{
+                width: 72,
+                height: 72,
+                borderRadius: 22,
+                backgroundColor: "#FFF1E6",
+                justifyContent: "center",
+                alignItems: "center",
+                marginBottom: 16,
+              }}
+            >
+              <Text style={{ fontSize: 34 }}>📷</Text>
+            </View>
 
-        {/* EMPTY MENU */}
-        {!loading && !error && filteredFoods.length === 0 && (
-          <Text style={{ textAlign: "center", marginVertical: 20 }}>
-            Tidak ada menu pada kategori ini.
-          </Text>
-        )}
+            <Text
+              style={{
+                fontSize: 19,
+                fontWeight: "bold",
+                color: "#172554",
+                textAlign: "center",
+                marginBottom: 8,
+              }}
+            >
+              Mulai Pesan dari Meja Kamu
+            </Text>
 
-        {/* DAFTAR MAKANAN */}
-        {!loading &&
-          !error &&
-          filteredFoods.map((food) => (
-            <View key={food.id} style={styles.foodCard}>
-              <View style={styles.foodIcon}>
-                <Text style={styles.foodEmoji}>{food.emoji}</Text>
+            <Text
+              style={{
+                fontSize: 13,
+                lineHeight: 21,
+                color: "#64748B",
+                textAlign: "center",
+                marginBottom: 20,
+              }}
+            >
+              Scan QR Code yang tersedia di meja kantin untuk mengetahui nomor
+              meja. Setelah berhasil dipindai, menu makanan dan minuman akan
+              ditampilkan.
+            </Text>
+
+            <Pressable
+              onPress={() => router.push("/scan-table" as any)}
+              style={{
+                width: "100%",
+                backgroundColor: "#16A36A",
+                padding: 15,
+                borderRadius: 11,
+                alignItems: "center",
+              }}
+            >
+              <Text
+                style={{
+                  color: "#FFFFFF",
+                  fontWeight: "bold",
+                  fontSize: 14,
+                }}
+              >
+                Scan QR Meja
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => router.push("/device-access" as any)}
+              style={{ padding: 12, marginTop: 5 }}
+            >
+              <Text
+                style={{
+                  color: "#64748B",
+                  fontSize: 12,
+                  fontWeight: "600",
+                }}
+              >
+                Fitur perangkat lainnya
+              </Text>
+            </Pressable>
+          </View>
+        ) : (
+          <>
+            {/* MEJA YANG SUDAH DIPILIH */}
+            <View
+              style={{
+                backgroundColor: "#EAF7EF",
+                borderWidth: 1,
+                borderColor: "#CDEAD7",
+                borderRadius: 14,
+                padding: 16,
+                marginTop: 20,
+                marginBottom: 20,
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 12,
+              }}
+            >
+              <View style={{ flex: 1 }}>
+                <Text
+                  style={{
+                    fontSize: 11,
+                    color: "#15803D",
+                    fontWeight: "bold",
+                    marginBottom: 4,
+                  }}
+                >
+                  MEJA TERPILIH
+                </Text>
+                <Text
+                  style={{
+                    fontSize: 18,
+                    color: "#14532D",
+                    fontWeight: "bold",
+                  }}
+                >
+                  Meja {selectedTable.padStart(2, "0")}
+                </Text>
               </View>
 
-              <View style={styles.foodContent}>
-                <Text style={styles.category}>{food.category}</Text>
-                <Text style={styles.foodName}>{food.name}</Text>
-                <Text style={styles.foodDescription}>{food.description}</Text>
+              <Pressable
+                onPress={() => router.push("/scan-table" as any)}
+                style={{
+                  backgroundColor: "#FFFFFF",
+                  borderWidth: 1,
+                  borderColor: "#BBF7D0",
+                  borderRadius: 9,
+                  paddingVertical: 10,
+                  paddingHorizontal: 12,
+                }}
+              >
+                <Text
+                  style={{
+                    color: "#15803D",
+                    fontSize: 12,
+                    fontWeight: "bold",
+                  }}
+                >
+                  Ganti Meja
+                </Text>
+              </Pressable>
+            </View>
 
-                <View style={styles.foodBottom}>
-                  <Text style={styles.price}>{formatPrice(food.price)}</Text>
+            {/* TOMBOL KERANJANG BELANJA */}
+            <Pressable
+              onPress={() => router.push("/cart" as any)}
+              style={{
+                backgroundColor: "#FFFFFF",
+                borderWidth: 1,
+                borderColor: "#DCE7F1",
+                borderRadius: 14,
+                padding: 16,
+                marginBottom: 20,
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+              }}
+            >
+              <View style={{ flex: 1 }}>
+                <Text
+                  style={{
+                    fontSize: 15,
+                    fontWeight: "bold",
+                    color: "#172554",
+                  }}
+                >
+                  🛒 Keranjang Belanja ({itemCount})
+                </Text>
 
-                  <Pressable
-                    style={styles.button}
-                    onPress={() =>
-                      router.push({
-                        pathname: "/detail/[id]" as any,
-                        params: {
-                          id: food.id,
-                          name: food.name,
-                          price: food.price,
-                          emoji: food.emoji,
-                          description: food.description,
-                        },
-                      })
-                    }
+                <Text
+                  style={{
+                    fontSize: 12,
+                    color: "#64748B",
+                    marginTop: 5,
+                  }}
+                >
+                  {itemCount === 0
+                    ? "Belum ada menu yang dipilih"
+                    : `${itemCount} item sudah ditambahkan`}
+                </Text>
+              </View>
+
+              <Text
+                style={{
+                  fontSize: 14,
+                  fontWeight: "bold",
+                  color: "#15803D",
+                }}
+              >
+                {formatPrice(total)} →
+              </Text>
+            </Pressable>
+
+            {/* FILTER CATEGORY */}
+            <View
+              style={{
+                flexDirection: "row",
+                marginBottom: 16,
+                gap: 8,
+              }}
+            >
+              {["Semua", "Makanan", "Minuman"].map((cat) => (
+                <Pressable
+                  key={cat}
+                  style={[
+                    styles.menuBadge,
+                    selectedCategory === cat && {
+                      backgroundColor: "#171717",
+                    },
+                  ]}
+                  onPress={() => setSelectedCategory(cat)}
+                >
+                  <Text
+                    style={[
+                      styles.menuBadgeText,
+                      selectedCategory === cat && {
+                        color: "#FFFFFF",
+                      },
+                    ]}
                   >
-                    <Text style={styles.buttonText}>Pesan</Text>
-                  </Pressable>
-                </View>
+                    {cat}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+
+            {/* MENU HEADER */}
+            <View style={styles.menuHeader}>
+              <View>
+                <Text style={styles.sectionTitle}>Menu Pilihan</Text>
+                <Text style={styles.sectionSubtitle}>
+                  Menampilkan kategori: {selectedCategory}
+                </Text>
+              </View>
+
+              <View style={styles.menuBadge}>
+                <Text style={styles.menuBadgeText}>
+                  {filteredFoods.length} Menu
+                </Text>
               </View>
             </View>
-          ))}
+
+            {/* LOADING */}
+            {loading && (
+              <Text style={{ textAlign: "center", marginVertical: 20 }}>
+                Sedang memuat menu...
+              </Text>
+            )}
+
+            {/* ERROR */}
+            {!loading && error && (
+              <Text
+                style={{
+                  color: "red",
+                  textAlign: "center",
+                  marginVertical: 20,
+                }}
+              >
+                {error}
+              </Text>
+            )}
+
+            {/* EMPTY MENU */}
+            {!loading && !error && filteredFoods.length === 0 && (
+              <Text style={{ textAlign: "center", marginVertical: 20 }}>
+                Tidak ada menu pada kategori ini.
+              </Text>
+            )}
+
+            {/* DAFTAR MAKANAN */}
+            {!loading &&
+              !error &&
+              filteredFoods.map((food) => (
+                <View key={food.id} style={styles.foodCard}>
+                  <View style={styles.foodIcon}>
+                    <Text style={styles.foodEmoji}>{food.emoji}</Text>
+                  </View>
+
+                  <View style={styles.foodContent}>
+                    <Text style={styles.category}>{food.category}</Text>
+                    <Text style={styles.foodName}>{food.name}</Text>
+                    <Text style={styles.foodDescription}>
+                      {food.description}
+                    </Text>
+
+                    <View style={styles.foodBottom}>
+                      <Text style={styles.price}>
+                        {formatPrice(food.price)}
+                      </Text>
+
+                      <Pressable
+                        style={styles.button}
+                        onPress={() =>
+                          router.push({
+                            pathname: "/detail/[id]" as any,
+                            params: {
+                              id: food.id,
+                              name: food.name,
+                              price: food.price,
+                              emoji: food.emoji,
+                              description: food.description,
+                              table: selectedTable,
+                            },
+                          })
+                        }
+                      >
+                        <Text style={styles.buttonText}>Pesan</Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                </View>
+              ))}
+          </>
+        )}
 
         {/* FOOTER */}
         <View style={styles.footer}>
           <Text style={styles.footerTitle}>TapEat</Text>
-          <Text style={styles.footerText}>Solusi pemesanan makanan kantin</Text>
+          <Text style={styles.footerText}>Pesan langsung dari meja kantin</Text>
           <Text style={styles.footerCopyright}>
             © 2026 TapEat • Kantin Teknik UMM
           </Text>
@@ -442,9 +724,18 @@ export default function Index() {
                   backgroundColor: "#EEEEFF",
                   justifyContent: "center",
                   alignItems: "center",
+                  overflow: "hidden",
                 }}
               >
-                <Text style={{ fontSize: 23 }}>👤</Text>
+                {avatarUrl ? (
+                  <Image
+                    source={{ uri: avatarUrl }}
+                    style={{ width: 48, height: 48, borderRadius: 24 }}
+                    resizeMode="cover"
+                  />
+                ) : (
+                  <Text style={{ fontSize: 23 }}>👤</Text>
+                )}
               </View>
 
               <View style={{ flex: 1 }}>
