@@ -306,6 +306,86 @@ export default function Index() {
           </Text>
         </View>
 
+        {/* TOMBOL DOCUMENT PICKER */}
+        <Pressable
+          onPress={() => router.push("/document-acces" as any)}
+          style={{
+            backgroundColor: "#FFFFFF",
+            borderWidth: 1,
+            borderColor: "#DCE7F1",
+            borderRadius: 14,
+            padding: 15,
+            marginTop: 16,
+            marginBottom: 4,
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+          }}
+        >
+          <View style={{ flex: 1 }}>
+            <Text
+              style={{
+                fontSize: 15,
+                fontWeight: "bold",
+                color: "#172554",
+              }}
+            >
+              📄 Document Picker
+            </Text>
+            <Text
+              style={{
+                fontSize: 12,
+                color: "#64748B",
+                marginTop: 5,
+              }}
+            >
+              Pilih dan lihat informasi dokumen PDF
+            </Text>
+          </View>
+          <Text style={{ fontSize: 20, color: "#16A36A" }}>›</Text>
+        </Pressable>
+
+        {/* TOMBOL NOTIFIKASI */}
+        <Pressable
+          onPress={() => router.push("/notifications" as any)}
+          style={{
+            backgroundColor: "#EAF7EF",
+            borderWidth: 1,
+            borderColor: "#CDEAD7",
+            borderRadius: 14,
+            padding: 15,
+            marginTop: 12,
+            marginBottom: 4,
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+          }}
+        >
+          <View style={{ flex: 1 }}>
+            <Text
+              style={{
+                fontSize: 15,
+                fontWeight: "bold",
+                color: "#14532D",
+              }}
+            >
+              🔔 Notifikasi TapEat
+            </Text>
+
+            <Text
+              style={{
+                fontSize: 12,
+                color: "#64748B",
+                marginTop: 5,
+              }}
+            >
+              Uji notifikasi langsung dan terjadwal
+            </Text>
+          </View>
+
+          <Text style={{ fontSize: 20, color: "#16A36A" }}>›</Text>
+        </Pressable>
+
         {selectedTable === null ? (
           /* BELUM MEMILIH MEJA: WAJIB SCAN QR SEBELUM MELIHAT MENU */
           <View

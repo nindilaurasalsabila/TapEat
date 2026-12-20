@@ -21,12 +21,13 @@ export default function LocationAccessScreen() {
   const [loading, setLoading] = useState(false);
   const [addressLoading, setAddressLoading] = useState(false);
 
+
   async function getUserLocation() {
     try {
       setLoading(true);
       setAddress(null);
 
-      // Meminta izin akses lokasi
+  
       const { status } = await Location.requestForegroundPermissionsAsync();
 
       if (status !== "granted") {
@@ -37,14 +38,14 @@ export default function LocationAccessScreen() {
         return;
       }
 
-      // Mengambil koordinat GPS perangkat
+    
       const currentLocation = await Location.getCurrentPositionAsync({
         accuracy: Location.Accuracy.Balanced,
       });
 
       setLocation(currentLocation);
 
-      // Reverse geocoding hanya didukung Android dan iOS
+      
       if (Platform.OS === "web") {
         setAddress(
           "Alamat otomatis dapat dilihat melalui aplikasi TapEat di HP.",

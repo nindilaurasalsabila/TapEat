@@ -33,7 +33,7 @@ export default function ProfilePhotoScreen() {
 
   const [message, setMessage] = useState("");
 
-  // Mengambil foto profil yang sudah tersimpan
+
   const loadSavedPhoto = useCallback(async () => {
     if (!supabase || !user?.id) {
       setSavedAvatarUrl(null);
@@ -58,7 +58,7 @@ export default function ProfilePhotoScreen() {
           .from(BUCKET_NAME)
           .getPublicUrl(data.avatar_path);
 
-        // Parameter versi membantu memperbarui cache gambar
+      
         setSavedAvatarUrl(`${publicData.publicUrl}?v=${Date.now()}`);
       } else {
         setSavedAvatarUrl(null);
@@ -78,9 +78,12 @@ export default function ProfilePhotoScreen() {
     void loadSavedPhoto();
   }, [loadSavedPhoto]);
 
-  // Membuka galeri perangkat
+
+
+ 
   async function pickProfileImage() {
     try {
+      
       const permission =
         await ImagePicker.requestMediaLibraryPermissionsAsync();
 
@@ -92,6 +95,8 @@ export default function ProfilePhotoScreen() {
         return;
       }
 
+
+
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ["images"],
         allowsEditing: true,
@@ -99,10 +104,11 @@ export default function ProfilePhotoScreen() {
         quality: 0.8,
       });
 
+
+
+
       if (result.canceled) return;
-
       const asset = result.assets[0];
-
       if (asset.fileSize && asset.fileSize > MAX_FILE_SIZE) {
         Alert.alert(
           "Ukuran Foto Terlalu Besar",
@@ -126,7 +132,7 @@ export default function ProfilePhotoScreen() {
     }
   }
 
-  // Membaca file foto sebagai data binary
+  // Membaca file foto 
   async function readImageFile(uri: string) {
     if (Platform.OS === "web") {
       const response = await fetch(uri);
@@ -134,7 +140,6 @@ export default function ProfilePhotoScreen() {
       if (!response.ok) {
         throw new Error("Gagal membaca file foto.");
       }
-
       return await response.arrayBuffer();
     }
 
@@ -142,34 +147,31 @@ export default function ProfilePhotoScreen() {
     return await file.bytes();
   }
 
-  // Mengunggah foto dan menyimpan path ke database
+
+
   async function saveProfilePhoto() {
     if (!supabase) {
       Alert.alert("Supabase Tidak Tersedia", "Periksa konfigurasi Supabase.");
       return;
     }
-
     if (!user?.id) {
       Alert.alert("Belum Login", "Silakan login terlebih dahulu.");
       return;
     }
-
     if (!selectedImage) {
       Alert.alert("Pilih Foto", "Pilih foto dari galeri sebelum menyimpan.");
       return;
     }
-
     try {
       setUploading(true);
       setMessage("Sedang memproses foto...");
 
-      // Membaca isi file dari perangkat
       const imageBytes = await readImageFile(selectedImage);
 
-      // Satu lokasi file tetap untuk setiap pengguna
-      const filePath = `${user.id}/avatar`;
+  
 
-      // Upload foto ke Supabase Storage
+
+      const filePath = `${user.id}/avatar`;
       const { error: uploadError } = await supabase.storage
         .from(BUCKET_NAME)
         .upload(filePath, imageBytes, {
@@ -177,10 +179,12 @@ export default function ProfilePhotoScreen() {
           cacheControl: "0",
           upsert: true,
         });
-
+        
       if (uploadError) throw uploadError;
 
-      // Simpan lokasi file ke tabel profil
+  
+
+
       const { error: databaseError } = await supabase
         .from("tapeat_profiles")
         .upsert(
@@ -196,7 +200,8 @@ export default function ProfilePhotoScreen() {
 
       if (databaseError) throw databaseError;
 
-      // Ambil URL foto setelah berhasil disimpan
+
+
       const { data: publicData } = supabase.storage
         .from(BUCKET_NAME)
         .getPublicUrl(filePath);
@@ -226,7 +231,8 @@ export default function ProfilePhotoScreen() {
     }
   }
 
-  // Membatalkan foto yang baru dipilih
+  
+
   function cancelSelectedImage() {
     setSelectedImage(null);
     setMessage("");

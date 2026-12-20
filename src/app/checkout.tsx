@@ -1,20 +1,21 @@
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import {
-    ActivityIndicator,
-    Alert,
-    KeyboardAvoidingView,
-    Platform,
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    View,
+  ActivityIndicator,
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from "react-native";
 
 import { useAuth } from "../contexts/AuthContext";
 import { useCart } from "../contexts/CartContext";
+import { sendOrderNotification } from "../services/notificationService";
 import { supabase } from "../services/supabase";
 
 type PaymentMethod = "cash";
@@ -124,9 +125,18 @@ export default function CheckoutScreen() {
       // Menyimpan data struk untuk halaman berikutnya
       const receiptItems = JSON.stringify(orderItems);
 
-      // Keranjang baru dikosongkan setelah transaksi berhasil
+      // Keranjang dikosongkan setelah transaksi berhasil
       clearCart();
 
+      // Mengirim notifikasi pesanan berhasil
+      // Jika notifikasi gagal, transaksi tetap dilanjutkan.
+      try {
+        await sendOrderNotification(order.order_id, order.order_code);
+      } catch (notificationError) {
+        console.error("Gagal mengirim notifikasi:", notificationError);
+      }
+
+      // Berpindah ke halaman struk
       router.replace({
         pathname: "/order-receipt" as any,
         params: {
@@ -244,19 +254,16 @@ export default function CheckoutScreen() {
 
           <View style={styles.summaryRow}>
             <Text style={styles.summaryLabel}>Jenis Menu</Text>
-
             <Text style={styles.summaryValue}>{items.length} jenis</Text>
           </View>
 
           <View style={styles.summaryRow}>
             <Text style={styles.summaryLabel}>Total Item</Text>
-
             <Text style={styles.summaryValue}>{itemCount} item</Text>
           </View>
 
           <View style={styles.totalRow}>
             <Text style={styles.totalLabel}>Total Belanja</Text>
-
             <Text style={styles.totalValue}>{formatPrice(total)}</Text>
           </View>
         </View>
@@ -290,7 +297,7 @@ export default function CheckoutScreen() {
             <Text style={styles.selectedMark}>✓</Text>
           </Pressable>
 
-          {/* QRIS - BELUM DIAKTIFKAN */}
+          {/* QRIS */}
           <View style={styles.paymentOptionDisabled}>
             <View style={styles.paymentIconDisabled}>
               <Text style={{ fontSize: 23 }}>📱</Text>
@@ -307,7 +314,7 @@ export default function CheckoutScreen() {
             </View>
           </View>
 
-          {/* VIRTUAL ACCOUNT - BELUM DIAKTIFKAN */}
+          {/* VIRTUAL ACCOUNT */}
           <View style={styles.paymentOptionDisabled}>
             <View style={styles.paymentIconDisabled}>
               <Text style={{ fontSize: 23 }}>🏦</Text>

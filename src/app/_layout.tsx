@@ -1,5 +1,6 @@
+import * as Notifications from "expo-notifications";
 import { Stack, useRouter, useSegments } from "expo-router";
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 
 import { AuthProvider, useAuth } from "../contexts/AuthContext";
@@ -11,7 +12,12 @@ function RootNavigator() {
   const segments = useSegments();
   const router = useRouter();
 
-  // Mengatur navigasi berdasarkan status login
+  const [notificationResponse, setNotificationResponse] =
+    useState<Notifications.NotificationResponse | null>(null);
+
+  const lastHandledNotification = useRef<string | null>(null);
+
+  // Mengarahkan pengguna sesuai status autentikasi
   useEffect(() => {
     if (loading) return;
 
@@ -24,7 +30,54 @@ function RootNavigator() {
     }
   }, [session, loading, segments, router]);
 
-  // Tampilan ketika aplikasi sedang memeriksa session login
+  // Mendeteksi notifikasi yang ditekan
+  useEffect(() => {
+    const subscription = Notifications.addNotificationResponseReceivedListener(
+      (response) => {
+        setNotificationResponse(response);
+      },
+    );
+
+    // Memeriksa apakah aplikasi dibuka melalui notifikasi
+    Notifications.getLastNotificationResponseAsync()
+      .then((response) => {
+        if (response) {
+          setNotificationResponse(response);
+        }
+      })
+      .catch((error) => {
+        console.error("Gagal membaca respons notifikasi:", error);
+      });
+
+    return () => subscription.remove();
+  }, []);
+
+  // Membuka halaman tujuan setelah autentikasi siap
+  useEffect(() => {
+    if (loading || !session || !notificationResponse) return;
+
+    const notificationId = notificationResponse.notification.request.identifier;
+
+    if (lastHandledNotification.current === notificationId) return;
+
+    const data = notificationResponse.notification.request.content.data;
+
+    if (data?.screen === "/order-receipt" && typeof data.orderId === "string") {
+      lastHandledNotification.current = notificationId;
+
+      router.push({
+        pathname: "/order-receipt",
+        params: {
+          orderId: data.orderId,
+          orderCode: typeof data.orderCode === "string" ? data.orderCode : "",
+        },
+      } as any);
+
+      Notifications.clearLastNotificationResponse();
+      setNotificationResponse(null);
+    }
+  }, [loading, session, notificationResponse, router]);
+
   if (loading) {
     return (
       <View
@@ -41,79 +94,39 @@ function RootNavigator() {
 
   return (
     <Stack>
-      {/* HALAMAN BERANDA */}
       <Stack.Screen
         name="index"
-        options={{
-          title: "Beranda TapEat",
-          headerShown: false,
-        }}
+        options={{ title: "Beranda TapEat", headerShown: false }}
       />
 
-      {/* HALAMAN AUTENTIKASI */}
       <Stack.Screen
         name="auth"
-        options={{
-          title: "Autentikasi",
-          headerShown: false,
-        }}
+        options={{ title: "Autentikasi", headerShown: false }}
       />
 
-      {/* DETAIL MENU */}
-      <Stack.Screen
-        name="detail/[id]"
-        options={{
-          title: "Detail Pesanan",
-        }}
-      />
+      <Stack.Screen name="detail/[id]" options={{ title: "Detail Pesanan" }} />
 
-      {/* DEVICE ACCESS */}
-      <Stack.Screen
-        name="device-access"
-        options={{
-          title: "Device Access",
-        }}
-      />
+      <Stack.Screen name="device-access" options={{ title: "Device Access" }} />
 
-      {/* GPS / LOKASI PENGANTARAN */}
       <Stack.Screen
         name="location-access"
-        options={{
-          title: "Lokasi Pengantaran",
-        }}
+        options={{ title: "Lokasi Pengantaran" }}
       />
 
-      {/* FOTO PROFIL */}
+      <Stack.Screen name="profile-photo" options={{ title: "Foto Profil" }} />
+
+      <Stack.Screen name="scan-table" options={{ title: "Scan QR Meja" }} />
+
+      <Stack.Screen name="cart" options={{ title: "Keranjang Belanja" }} />
+
+      <Stack.Screen name="checkout" options={{ title: "Checkout Pesanan" }} />
+
       <Stack.Screen
-        name="profile-photo"
-        options={{
-          title: "Foto Profil",
-        }}
+        name="notifications"
+        options={{ title: "Notifikasi TapEat" }}
       />
 
-      {/* SCAN QR MEJA */}
-      <Stack.Screen
-        name="scan-table"
-        options={{
-          title: "Scan QR Meja",
-        }}
-      />
-
-      {/* KERANJANG BELANJA */}
-      <Stack.Screen
-        name="cart"
-        options={{
-          title: "Keranjang Belanja",
-        }}
-      />
-
-      {/* CHECKOUT */}
-      <Stack.Screen
-        name="checkout"
-        options={{
-          title: "Checkout Pesanan",
-        }}
-      />
+      <Stack.Screen name="order-receipt" options={{ title: "Struk Pesanan" }} />
     </Stack>
   );
 }

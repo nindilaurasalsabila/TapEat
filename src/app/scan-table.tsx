@@ -85,7 +85,7 @@ export default function ScanTableScreen() {
       </View>
     );
   }
-
+ 
   return (
     <View style={styles.container}>
       <Text style={styles.eyebrow}>TAPEAT • PEMESANAN DINE-IN</Text>
