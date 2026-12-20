@@ -30,13 +30,31 @@ function RootNavigator() {
     }
   }, [session, loading, segments, router]);
 
-  // Mendeteksi notifikasi yang ditekan
+  // Menerima notifikasi ketika aplikasi sedang terbuka
   useEffect(() => {
-    const subscription = Notifications.addNotificationResponseReceivedListener(
-      (response) => {
-        setNotificationResponse(response);
+    const receivedSubscription = Notifications.addNotificationReceivedListener(
+      (notification) => {
+        const content = notification.request.content;
+
+        console.log("Notifikasi diterima saat aplikasi aktif:");
+        console.log("Judul:", content.title);
+        console.log("Isi:", content.body);
+        console.log("Data:", content.data);
       },
     );
+
+    // Membersihkan listener ketika komponen dilepas
+    return () => {
+      receivedSubscription.remove();
+    };
+  }, []);
+
+  // Mendeteksi notifikasi yang ditekan
+  useEffect(() => {
+    const responseSubscription =
+      Notifications.addNotificationResponseReceivedListener((response) => {
+        setNotificationResponse(response);
+      });
 
     // Memeriksa apakah aplikasi dibuka melalui notifikasi
     Notifications.getLastNotificationResponseAsync()
@@ -49,7 +67,7 @@ function RootNavigator() {
         console.error("Gagal membaca respons notifikasi:", error);
       });
 
-    return () => subscription.remove();
+    return () => responseSubscription.remove();
   }, []);
 
   // Membuka halaman tujuan setelah autentikasi siap
