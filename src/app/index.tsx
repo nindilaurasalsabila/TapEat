@@ -11,8 +11,10 @@ import {
   View,
 } from "react-native";
 
+import BuyerBottomNav from "../components/BuyerBottomNav";
 import { useAuth } from "../contexts/AuthContext";
 import { useCart } from "../contexts/CartContext";
+import { useMenuSearch } from "../hooks/useMenuSearch";
 import {
   getAccountHistory,
   saveAccountEmail,
@@ -22,15 +24,35 @@ import { supabase } from "../services/supabase";
 import { styles } from "../styles/styles";
 import type { Food } from "../types/food";
 
+// PALET WARNA SAMA DENGAN ADMIN
+const COLORS = {
+  background: "#FBF7F8",
+  surface: "#FFFFFF",
+  primary: "#C9829E",
+  primaryDark: "#AD7188",
+  primaryLight: "#F5E7ED",
+  border: "#EBD5DE",
+  text: "#563F4B",
+  muted: "#947D88",
+  success: "#6E9B83",
+  successLight: "#EAF3ED",
+  warning: "#C29458",
+  warningLight: "#F8F0E5",
+  danger: "#C56F78",
+  dangerLight: "#F8EDEF",
+};
+
 function formatPrice(price: number): string {
   return `Rp ${price.toLocaleString("id-ID")}`;
 }
 
 export default function Index() {
   const router = useRouter();
+
   const routeParams = useLocalSearchParams<{ table?: string | string[] }>();
   const rawTable = routeParams.table;
   const activeTable = Array.isArray(rawTable) ? rawTable[0] : rawTable;
+
   const selectedTable =
     typeof activeTable === "string" && /^\d{1,3}$/.test(activeTable)
       ? activeTable
@@ -39,31 +61,33 @@ export default function Index() {
   const { user, authLoading, signIn, signOut } = useAuth();
   const { itemCount, total } = useCart();
 
+  // PENCARIAN RXJS
+  const { searchQuery, handleSearch } = useMenuSearch();
+
   const [foods, setFoods] = useState<Food[]>([]);
   const [selectedCategory, setSelectedCategory] = useState("Semua");
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Pop-up profil
+  // PROFIL
   const [profileVisible, setProfileVisible] = useState(false);
   const [logoutMessage, setLogoutMessage] = useState("");
 
-  // Riwayat akun
+  // RIWAYAT AKUN
   const [accountHistory, setAccountHistory] = useState<string[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
 
-  // Pindah akun
+  // PINDAH AKUN
   const [selectedAccount, setSelectedAccount] = useState("");
   const [switchPassword, setSwitchPassword] = useState("");
   const [switchMessage, setSwitchMessage] = useState("");
   const [switchLoading, setSwitchLoading] = useState(false);
 
-  // Foto profil pengguna yang tersimpan di Supabase
+  // FOTO PROFIL
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
 
-  // Memuat ulang foto profil setiap kali halaman beranda aktif
-  // Misalnya setelah pengguna kembali dari halaman Foto Profil.
+  // MEMUAT FOTO PROFIL DARI SUPABASE
   useFocusEffect(
     useCallback(() => {
       let active = true;
@@ -112,28 +136,36 @@ export default function Index() {
     }, [user?.id]),
   );
 
-  // Mengambil menu dari API
+  // MENGAMBIL MENU DARI API
   useEffect(() => {
+    let active = true;
+
     setLoading(true);
     setError(null);
 
     fetchMenuFromAPI()
       .then((response) => {
-        setFoods(response.data);
+        if (active) setFoods(response.data);
       })
       .catch((err) => {
-        setError(
-          err instanceof Error
-            ? err.message
-            : "Terjadi kesalahan saat mengambil menu",
-        );
+        if (active) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Terjadi kesalahan saat mengambil menu",
+          );
+        }
       })
       .finally(() => {
-        setLoading(false);
+        if (active) setLoading(false);
       });
+
+    return () => {
+      active = false;
+    };
   }, []);
 
-  // Mengambil riwayat akun ketika profil dibuka
+  // MEMUAT RIWAYAT AKUN
   useEffect(() => {
     if (!profileVisible || !user?.email) return;
 
@@ -157,32 +189,64 @@ export default function Index() {
       } catch (err) {
         console.error("Gagal memuat riwayat akun:", err);
       } finally {
-        if (active) {
-          setHistoryLoading(false);
-        }
+        if (active) setHistoryLoading(false);
       }
     };
 
-    loadAccountHistory();
+    void loadAccountHistory();
 
     return () => {
       active = false;
     };
   }, [profileVisible, user?.email]);
 
+  // FILTER KATEGORI DAN PENCARIAN
   const filteredFoods = foods.filter((food) => {
-    if (selectedCategory === "Semua") return true;
-    return food.category === selectedCategory;
+    const matchesCategory =
+      selectedCategory === "Semua" || food.category === selectedCategory;
+
+    const keyword = searchQuery.trim().toLowerCase();
+
+    const matchesSearch =
+      food.name.toLowerCase().includes(keyword) ||
+      food.description.toLowerCase().includes(keyword) ||
+      food.category.toLowerCase().includes(keyword);
+
+    return matchesCategory && matchesSearch;
   });
 
-  // Memilih akun yang ingin digunakan
+  // MENU FAVORIT: MENAMPILKAN MAKSIMAL 5 MENU
+  const favoriteFoods = foods.slice(0, 5);
+
+  // MENU YANG MEMILIKI DISKON
+  const discountedFoods = foods.filter(
+    (food) =>
+      (food.discountPercent ?? 0) > 0 && (food.originalPrice ?? 0) > food.price,
+  );
+
+  // MEMBUKA DETAIL MENU
+  const openFoodDetail = (food: Food) => {
+    router.push({
+      pathname: "/detail/[id]" as any,
+      params: {
+        id: food.id,
+        name: food.name,
+        price: food.price,
+        emoji: food.emoji,
+        description: food.description,
+        table: selectedTable,
+      },
+    });
+  };
+
+  // MEMILIH AKUN
   const handleSelectAccount = (email: string) => {
     setSelectedAccount(email);
     setSwitchPassword("");
     setSwitchMessage("");
   };
 
-  // Login ulang menggunakan akun yang dipilih
+  // PINDAH AKUN
   const handleSwitchAccount = async () => {
     if (!switchPassword.trim()) {
       setSwitchMessage("Masukkan password terlebih dahulu.");
@@ -219,7 +283,7 @@ export default function Index() {
     }
   };
 
-  // Logout
+  // LOGOUT
   const handleLogout = async () => {
     if (authLoading) return;
 
@@ -246,7 +310,7 @@ export default function Index() {
     }
   };
 
-  // Menutup form pindah akun
+  // MENUTUP MODAL PINDAH AKUN
   const closeSwitchModal = () => {
     if (switchLoading) return;
 
@@ -256,16 +320,22 @@ export default function Index() {
   };
 
   return (
-    <>
-      <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
+    <View style={{ flex: 1, backgroundColor: COLORS.background }}>
+      <ScrollView
+        style={[styles.container, { backgroundColor: COLORS.background }]}
+        contentContainerStyle={{ paddingBottom: 100 }}
+        showsVerticalScrollIndicator={false}
+      >
         {/* HEADER */}
-        <View style={styles.header}>
+        <View style={[styles.header, { backgroundColor: COLORS.background }]}>
           <View>
-            <Text style={styles.logo}>TapEat</Text>
+            <Text style={[styles.logo, { color: COLORS.primaryDark }]}>
+              TapEat
+            </Text>
             <Text
               style={{
                 fontSize: 13,
-                color: "#777777",
+                color: COLORS.muted,
                 marginTop: 3,
               }}
             >
@@ -274,7 +344,15 @@ export default function Index() {
           </View>
 
           <Pressable
-            style={[styles.logoIcon, { overflow: "hidden" }]}
+            style={[
+              styles.logoIcon,
+              {
+                overflow: "hidden",
+                backgroundColor: COLORS.primaryLight,
+                borderColor: COLORS.border,
+                borderWidth: 1,
+              },
+            ]}
             onPress={() => {
               setLogoutMessage("");
               setProfileVisible(true);
@@ -293,119 +371,54 @@ export default function Index() {
         </View>
 
         {/* WELCOME */}
-        <View style={styles.welcomeCard}>
-          <Text style={styles.welcomeSmall}>Selamat datang di TapEat 👋</Text>
+        <View
+          style={[
+            styles.welcomeCard,
+            {
+              backgroundColor: COLORS.primaryDark,
+              borderColor: COLORS.primaryDark,
+            },
+          ]}
+        >
+          <Text style={[styles.welcomeSmall, { color: "#F8E9EF" }]}>
+            Selamat datang di TapEat 👋
+          </Text>
 
-          <Text style={styles.welcomeTitle}>
+          <Text style={[styles.welcomeTitle, { color: "#FFFFFF" }]}>
             Makan enak,{"\n"}tanpa antre lama.
           </Text>
 
-          <Text style={styles.welcomeDescription}>
+          <Text style={[styles.welcomeDescription, { color: "#F8E9EF" }]}>
             Temukan makanan dan minuman favoritmu di kantin dengan cara yang
             lebih mudah.
           </Text>
         </View>
 
-        {/* TOMBOL DOCUMENT PICKER */}
-        <Pressable
-          onPress={() => router.push("/document-acces" as any)}
-          style={{
-            backgroundColor: "#FFFFFF",
-            borderWidth: 1,
-            borderColor: "#DCE7F1",
-            borderRadius: 14,
-            padding: 15,
-            marginTop: 16,
-            marginBottom: 4,
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "space-between",
-          }}
-        >
-          <View style={{ flex: 1 }}>
-            <Text
-              style={{
-                fontSize: 15,
-                fontWeight: "bold",
-                color: "#172554",
-              }}
-            >
-              📄 Document Picker
-            </Text>
-            <Text
-              style={{
-                fontSize: 12,
-                color: "#64748B",
-                marginTop: 5,
-              }}
-            >
-              Pilih dan lihat informasi dokumen PDF
-            </Text>
-          </View>
-          <Text style={{ fontSize: 20, color: "#16A36A" }}>›</Text>
-        </Pressable>
-
-        {/* TOMBOL NOTIFIKASI */}
-        <Pressable
-          onPress={() => router.push("/notifications" as any)}
-          style={{
-            backgroundColor: "#EAF7EF",
-            borderWidth: 1,
-            borderColor: "#CDEAD7",
-            borderRadius: 14,
-            padding: 15,
-            marginTop: 12,
-            marginBottom: 4,
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "space-between",
-          }}
-        >
-          <View style={{ flex: 1 }}>
-            <Text
-              style={{
-                fontSize: 15,
-                fontWeight: "bold",
-                color: "#14532D",
-              }}
-            >
-              🔔 Notifikasi TapEat
-            </Text>
-
-            <Text
-              style={{
-                fontSize: 12,
-                color: "#64748B",
-                marginTop: 5,
-              }}
-            >
-              Uji notifikasi langsung dan terjadwal
-            </Text>
-          </View>
-
-          <Text style={{ fontSize: 20, color: "#16A36A" }}>›</Text>
-        </Pressable>
-
         {selectedTable === null ? (
-          /* BELUM MEMILIH MEJA: WAJIB SCAN QR SEBELUM MELIHAT MENU */
+          /* BELUM MEMILIH MEJA */
           <View
             style={{
-              backgroundColor: "#FFFFFF",
+              backgroundColor: COLORS.surface,
               borderWidth: 1,
-              borderColor: "#DCE7F1",
+              borderColor: COLORS.border,
               borderRadius: 18,
               padding: 22,
               marginTop: 20,
               marginBottom: 20,
               alignItems: "center",
+              elevation: 2,
+              shadowColor: COLORS.primaryDark,
+              shadowOffset: { width: 0, height: 4 },
+              shadowOpacity: 0.06,
+              shadowRadius: 10,
             }}
           >
             <View
               style={{
                 width: 72,
                 height: 72,
-                borderRadius: 22,
-                backgroundColor: "#FFF1E6",
+                borderRadius: 20,
+                backgroundColor: COLORS.primaryLight,
                 justifyContent: "center",
                 alignItems: "center",
                 marginBottom: 16,
@@ -417,8 +430,8 @@ export default function Index() {
             <Text
               style={{
                 fontSize: 19,
-                fontWeight: "bold",
-                color: "#172554",
+                fontWeight: "800",
+                color: COLORS.text,
                 textAlign: "center",
                 marginBottom: 8,
               }}
@@ -430,7 +443,7 @@ export default function Index() {
               style={{
                 fontSize: 13,
                 lineHeight: 21,
-                color: "#64748B",
+                color: COLORS.muted,
                 textAlign: "center",
                 marginBottom: 20,
               }}
@@ -444,48 +457,33 @@ export default function Index() {
               onPress={() => router.push("/scan-table" as any)}
               style={{
                 width: "100%",
-                backgroundColor: "#16A36A",
+                backgroundColor: COLORS.primaryDark,
                 padding: 15,
-                borderRadius: 11,
+                borderRadius: 12,
                 alignItems: "center",
               }}
             >
               <Text
                 style={{
                   color: "#FFFFFF",
-                  fontWeight: "bold",
+                  fontWeight: "700",
                   fontSize: 14,
                 }}
               >
                 Scan QR Meja
               </Text>
             </Pressable>
-
-            <Pressable
-              onPress={() => router.push("/device-access" as any)}
-              style={{ padding: 12, marginTop: 5 }}
-            >
-              <Text
-                style={{
-                  color: "#64748B",
-                  fontSize: 12,
-                  fontWeight: "600",
-                }}
-              >
-                Fitur perangkat lainnya
-              </Text>
-            </Pressable>
           </View>
         ) : (
           <>
-            {/* MEJA YANG SUDAH DIPILIH */}
+            {/* MEJA TERPILIH */}
             <View
               style={{
-                backgroundColor: "#EAF7EF",
+                backgroundColor: COLORS.primaryLight,
                 borderWidth: 1,
-                borderColor: "#CDEAD7",
-                borderRadius: 14,
-                padding: 16,
+                borderColor: COLORS.border,
+                borderRadius: 16,
+                padding: 17,
                 marginTop: 20,
                 marginBottom: 20,
                 flexDirection: "row",
@@ -497,19 +495,20 @@ export default function Index() {
               <View style={{ flex: 1 }}>
                 <Text
                   style={{
-                    fontSize: 11,
-                    color: "#15803D",
-                    fontWeight: "bold",
+                    fontSize: 10,
+                    color: COLORS.primaryDark,
+                    fontWeight: "700",
                     marginBottom: 4,
+                    letterSpacing: 0.7,
                   }}
                 >
                   MEJA TERPILIH
                 </Text>
                 <Text
                   style={{
-                    fontSize: 18,
-                    color: "#14532D",
-                    fontWeight: "bold",
+                    fontSize: 19,
+                    color: COLORS.text,
+                    fontWeight: "800",
                   }}
                 >
                   Meja {selectedTable.padStart(2, "0")}
@@ -519,19 +518,19 @@ export default function Index() {
               <Pressable
                 onPress={() => router.push("/scan-table" as any)}
                 style={{
-                  backgroundColor: "#FFFFFF",
+                  backgroundColor: COLORS.surface,
                   borderWidth: 1,
-                  borderColor: "#BBF7D0",
-                  borderRadius: 9,
-                  paddingVertical: 10,
-                  paddingHorizontal: 12,
+                  borderColor: COLORS.border,
+                  borderRadius: 11,
+                  paddingVertical: 11,
+                  paddingHorizontal: 15,
                 }}
               >
                 <Text
                   style={{
-                    color: "#15803D",
+                    color: COLORS.primaryDark,
                     fontSize: 12,
-                    fontWeight: "bold",
+                    fontWeight: "700",
                   }}
                 >
                   Ganti Meja
@@ -539,27 +538,32 @@ export default function Index() {
               </Pressable>
             </View>
 
-            {/* TOMBOL KERANJANG BELANJA */}
+            {/* KERANJANG */}
             <Pressable
               onPress={() => router.push("/cart" as any)}
               style={{
-                backgroundColor: "#FFFFFF",
+                backgroundColor: COLORS.surface,
                 borderWidth: 1,
-                borderColor: "#DCE7F1",
-                borderRadius: 14,
-                padding: 16,
-                marginBottom: 20,
+                borderColor: COLORS.border,
+                borderRadius: 16,
+                padding: 17,
+                marginBottom: 22,
                 flexDirection: "row",
                 alignItems: "center",
                 justifyContent: "space-between",
+                elevation: 2,
+                shadowColor: COLORS.primaryDark,
+                shadowOffset: { width: 0, height: 3 },
+                shadowOpacity: 0.05,
+                shadowRadius: 8,
               }}
             >
               <View style={{ flex: 1 }}>
                 <Text
                   style={{
                     fontSize: 15,
-                    fontWeight: "bold",
-                    color: "#172554",
+                    fontWeight: "700",
+                    color: COLORS.text,
                   }}
                 >
                   🛒 Keranjang Belanja ({itemCount})
@@ -568,7 +572,7 @@ export default function Index() {
                 <Text
                   style={{
                     fontSize: 12,
-                    color: "#64748B",
+                    color: COLORS.muted,
                     marginTop: 5,
                   }}
                 >
@@ -580,59 +584,347 @@ export default function Index() {
 
               <Text
                 style={{
-                  fontSize: 14,
-                  fontWeight: "bold",
-                  color: "#15803D",
+                  fontSize: 13,
+                  fontWeight: "800",
+                  color: COLORS.primaryDark,
                 }}
               >
                 {formatPrice(total)} →
               </Text>
             </Pressable>
 
-            {/* FILTER CATEGORY */}
+            {/* MENU FAVORIT */}
+            {!loading && !error && favoriteFoods.length > 0 && (
+              <View style={{ marginBottom: 24 }}>
+                <View
+                  style={{
+                    flexDirection: "row",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    marginBottom: 12,
+                  }}
+                >
+                  <View>
+                    <Text style={[styles.sectionTitle, { color: COLORS.text }]}>
+                      Menu Favorit
+                    </Text>
+                    <Text
+                      style={[styles.sectionSubtitle, { color: COLORS.muted }]}
+                    >
+                      Pilihan menu untuk kamu
+                    </Text>
+                  </View>
+                  <Text style={{ fontSize: 20 }}>♡</Text>
+                </View>
+
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={{ paddingRight: 8 }}
+                >
+                  {favoriteFoods.map((food) => (
+                    <Pressable
+                      key={`favorite-${food.id}`}
+                      onPress={() => openFoodDetail(food)}
+                      style={{
+                        width: 155,
+                        backgroundColor: COLORS.surface,
+                        borderWidth: 1,
+                        borderColor: COLORS.border,
+                        borderRadius: 16,
+                        padding: 13,
+                        marginRight: 12,
+                        elevation: 2,
+                        shadowColor: COLORS.primaryDark,
+                        shadowOffset: { width: 0, height: 3 },
+                        shadowOpacity: 0.05,
+                        shadowRadius: 7,
+                      }}
+                    >
+                      <View
+                        style={{
+                          height: 85,
+                          borderRadius: 12,
+                          backgroundColor: COLORS.primaryLight,
+                          justifyContent: "center",
+                          alignItems: "center",
+                          marginBottom: 10,
+                        }}
+                      >
+                        <Text style={{ fontSize: 43 }}>{food.emoji}</Text>
+                      </View>
+
+                      <Text
+                        style={{
+                          fontSize: 10,
+                          color: COLORS.primaryDark,
+                          fontWeight: "700",
+                          marginBottom: 4,
+                        }}
+                      >
+                        {food.category}
+                      </Text>
+
+                      <Text
+                        numberOfLines={1}
+                        style={{
+                          fontSize: 13,
+                          color: COLORS.text,
+                          fontWeight: "700",
+                          marginBottom: 7,
+                        }}
+                      >
+                        {food.name}
+                      </Text>
+
+                      <Text
+                        style={{
+                          fontSize: 12,
+                          color: COLORS.primaryDark,
+                          fontWeight: "800",
+                        }}
+                      >
+                        {formatPrice(food.price)}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </ScrollView>
+              </View>
+            )}
+
+            {/* PROMO DAN DISKON */}
+            {!loading && !error && discountedFoods.length > 0 && (
+              <View style={{ marginBottom: 25 }}>
+                <View
+                  style={{
+                    flexDirection: "row",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    marginBottom: 12,
+                  }}
+                >
+                  <View>
+                    <Text style={[styles.sectionTitle, { color: COLORS.text }]}>
+                      Promo & Diskon
+                    </Text>
+                    <Text
+                      style={[styles.sectionSubtitle, { color: COLORS.muted }]}
+                    >
+                      Menu hemat dengan harga spesial
+                    </Text>
+                  </View>
+                  <Text style={{ fontSize: 21 }}>◇</Text>
+                </View>
+
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={{ paddingRight: 8 }}
+                >
+                  {discountedFoods.map((food) => (
+                    <Pressable
+                      key={`promo-${food.id}`}
+                      onPress={() => openFoodDetail(food)}
+                      style={{
+                        width: 175,
+                        backgroundColor: COLORS.surface,
+                        borderWidth: 1,
+                        borderColor: COLORS.border,
+                        borderRadius: 16,
+                        padding: 13,
+                        marginRight: 12,
+                        elevation: 2,
+                        shadowColor: COLORS.primaryDark,
+                        shadowOffset: { width: 0, height: 3 },
+                        shadowOpacity: 0.05,
+                        shadowRadius: 7,
+                      }}
+                    >
+                      <View
+                        style={{
+                          position: "absolute",
+                          top: 10,
+                          right: 10,
+                          zIndex: 1,
+                          backgroundColor: COLORS.primaryDark,
+                          paddingHorizontal: 9,
+                          paddingVertical: 5,
+                          borderRadius: 8,
+                        }}
+                      >
+                        <Text
+                          style={{
+                            color: "#FFFFFF",
+                            fontSize: 11,
+                            fontWeight: "700",
+                          }}
+                        >
+                          -{food.discountPercent}%
+                        </Text>
+                      </View>
+
+                      <View
+                        style={{
+                          height: 85,
+                          borderRadius: 12,
+                          backgroundColor: COLORS.primaryLight,
+                          justifyContent: "center",
+                          alignItems: "center",
+                          marginBottom: 10,
+                        }}
+                      >
+                        <Text style={{ fontSize: 43 }}>{food.emoji}</Text>
+                      </View>
+
+                      <Text
+                        numberOfLines={1}
+                        style={{
+                          fontSize: 13,
+                          color: COLORS.text,
+                          fontWeight: "700",
+                          marginBottom: 8,
+                        }}
+                      >
+                        {food.name}
+                      </Text>
+
+                      <Text
+                        style={{
+                          fontSize: 11,
+                          color: COLORS.muted,
+                          textDecorationLine: "line-through",
+                          marginBottom: 3,
+                        }}
+                      >
+                        {formatPrice(food.originalPrice ?? food.price)}
+                      </Text>
+
+                      <Text
+                        style={{
+                          fontSize: 13,
+                          color: COLORS.primaryDark,
+                          fontWeight: "800",
+                        }}
+                      >
+                        {formatPrice(food.price)}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </ScrollView>
+              </View>
+            )}
+
+            {/* PENCARIAN MENU DENGAN RXJS */}
+            <View
+              style={{
+                marginBottom: 18,
+                backgroundColor: COLORS.surface,
+                borderWidth: 1,
+                borderColor: COLORS.border,
+                borderRadius: 13,
+                paddingHorizontal: 14,
+                flexDirection: "row",
+                alignItems: "center",
+              }}
+            >
+              <Text style={{ fontSize: 17, marginRight: 9 }}>⌕</Text>
+              <TextInput
+                placeholder="Cari makanan atau minuman..."
+                placeholderTextColor={COLORS.muted}
+                value={searchQuery}
+                onChangeText={handleSearch}
+                autoCapitalize="none"
+                style={{
+                  flex: 1,
+                  color: COLORS.text,
+                  paddingVertical: 13,
+                  fontSize: 13,
+                }}
+              />
+              {searchQuery.length > 0 && (
+                <Pressable onPress={() => handleSearch("")}>
+                  <Text style={{ color: COLORS.muted, fontSize: 18 }}>×</Text>
+                </Pressable>
+              )}
+            </View>
+
+            {/* FILTER KATEGORI */}
             <View
               style={{
                 flexDirection: "row",
-                marginBottom: 16,
+                marginBottom: 20,
                 gap: 8,
+                flexWrap: "wrap",
               }}
             >
-              {["Semua", "Makanan", "Minuman"].map((cat) => (
-                <Pressable
-                  key={cat}
-                  style={[
-                    styles.menuBadge,
-                    selectedCategory === cat && {
-                      backgroundColor: "#171717",
-                    },
-                  ]}
-                  onPress={() => setSelectedCategory(cat)}
-                >
-                  <Text
+              {["Semua", "Makanan", "Minuman"].map((cat) => {
+                const selected = selectedCategory === cat;
+
+                return (
+                  <Pressable
+                    key={cat}
                     style={[
-                      styles.menuBadgeText,
-                      selectedCategory === cat && {
-                        color: "#FFFFFF",
+                      styles.menuBadge,
+                      {
+                        backgroundColor: selected
+                          ? COLORS.primaryDark
+                          : COLORS.surface,
+                        borderColor: selected
+                          ? COLORS.primaryDark
+                          : COLORS.border,
+                        borderWidth: 1,
                       },
                     ]}
+                    onPress={() => setSelectedCategory(cat)}
                   >
-                    {cat}
-                  </Text>
-                </Pressable>
-              ))}
+                    <Text
+                      style={[
+                        styles.menuBadgeText,
+                        {
+                          color: selected ? "#FFFFFF" : COLORS.muted,
+                          fontWeight: selected ? "700" : "600",
+                        },
+                      ]}
+                    >
+                      {cat}
+                    </Text>
+                  </Pressable>
+                );
+              })}
             </View>
 
-            {/* MENU HEADER */}
+            {/* HEADER MENU */}
             <View style={styles.menuHeader}>
               <View>
-                <Text style={styles.sectionTitle}>Menu Pilihan</Text>
-                <Text style={styles.sectionSubtitle}>
-                  Menampilkan kategori: {selectedCategory}
+                <Text style={[styles.sectionTitle, { color: COLORS.text }]}>
+                  Menu Pilihan
+                </Text>
+                <Text style={[styles.sectionSubtitle, { color: COLORS.muted }]}>
+                  {searchQuery.trim()
+                    ? `Hasil pencarian: "${searchQuery}"`
+                    : `Menampilkan kategori: ${selectedCategory}`}
                 </Text>
               </View>
 
-              <View style={styles.menuBadge}>
-                <Text style={styles.menuBadgeText}>
+              <View
+                style={[
+                  styles.menuBadge,
+                  {
+                    backgroundColor: COLORS.primaryLight,
+                    borderColor: COLORS.border,
+                    borderWidth: 1,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.menuBadgeText,
+                    {
+                      color: COLORS.primaryDark,
+                      fontWeight: "700",
+                    },
+                  ]}
+                >
                   {filteredFoods.length} Menu
                 </Text>
               </View>
@@ -640,16 +932,26 @@ export default function Index() {
 
             {/* LOADING */}
             {loading && (
-              <Text style={{ textAlign: "center", marginVertical: 20 }}>
-                Sedang memuat menu...
-              </Text>
+              <View style={{ alignItems: "center", marginVertical: 25 }}>
+                <ActivityIndicator color={COLORS.primaryDark} size="large" />
+                <Text
+                  style={{
+                    textAlign: "center",
+                    color: COLORS.muted,
+                    marginTop: 10,
+                    fontSize: 12,
+                  }}
+                >
+                  Sedang memuat menu...
+                </Text>
+              </View>
             )}
 
             {/* ERROR */}
             {!loading && error && (
               <Text
                 style={{
-                  color: "red",
+                  color: COLORS.danger,
                   textAlign: "center",
                   marginVertical: 20,
                 }}
@@ -658,70 +960,150 @@ export default function Index() {
               </Text>
             )}
 
-            {/* EMPTY MENU */}
+            {/* MENU KOSONG */}
             {!loading && !error && filteredFoods.length === 0 && (
-              <Text style={{ textAlign: "center", marginVertical: 20 }}>
-                Tidak ada menu pada kategori ini.
+              <Text
+                style={{
+                  textAlign: "center",
+                  marginVertical: 20,
+                  color: COLORS.muted,
+                }}
+              >
+                {searchQuery.trim()
+                  ? `Menu "${searchQuery}" tidak ditemukan.`
+                  : "Tidak ada menu pada kategori ini."}
               </Text>
             )}
 
-            {/* DAFTAR MAKANAN */}
-            {!loading &&
-              !error &&
-              filteredFoods.map((food) => (
-                <View key={food.id} style={styles.foodCard}>
-                  <View style={styles.foodIcon}>
-                    <Text style={styles.foodEmoji}>{food.emoji}</Text>
-                  </View>
+            {/* BENTO GRID MENU */}
+            {!loading && !error && filteredFoods.length > 0 && (
+              <View style={styles.foodGrid}>
+                {filteredFoods.map((food, index) => {
+                  const isWide = index === 0;
 
-                  <View style={styles.foodContent}>
-                    <Text style={styles.category}>{food.category}</Text>
-                    <Text style={styles.foodName}>{food.name}</Text>
-                    <Text style={styles.foodDescription}>
-                      {food.description}
-                    </Text>
-
-                    <View style={styles.foodBottom}>
-                      <Text style={styles.price}>
-                        {formatPrice(food.price)}
-                      </Text>
-
-                      <Pressable
-                        style={styles.button}
-                        onPress={() =>
-                          router.push({
-                            pathname: "/detail/[id]" as any,
-                            params: {
-                              id: food.id,
-                              name: food.name,
-                              price: food.price,
-                              emoji: food.emoji,
-                              description: food.description,
-                              table: selectedTable,
-                            },
-                          })
-                        }
+                  return (
+                    <View
+                      key={food.id}
+                      style={[
+                        styles.foodCard,
+                        isWide && styles.foodCardWide,
+                        {
+                          backgroundColor: COLORS.surface,
+                          borderColor: COLORS.border,
+                          borderWidth: 1,
+                        },
+                      ]}
+                    >
+                      <View
+                        style={[
+                          styles.foodIcon,
+                          isWide && styles.foodIconWide,
+                          { backgroundColor: COLORS.primaryLight },
+                        ]}
                       >
-                        <Text style={styles.buttonText}>Pesan</Text>
-                      </Pressable>
+                        <Text style={styles.foodEmoji}>{food.emoji}</Text>
+                      </View>
+
+                      <View
+                        style={[
+                          styles.foodContent,
+                          isWide && styles.foodContentWide,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.category,
+                            { color: COLORS.primaryDark },
+                          ]}
+                        >
+                          {food.category}
+                        </Text>
+
+                        <Text style={[styles.foodName, { color: COLORS.text }]}>
+                          {food.name}
+                        </Text>
+
+                        <Text
+                          style={[
+                            styles.foodDescription,
+                            { color: COLORS.muted },
+                          ]}
+                        >
+                          {food.description}
+                        </Text>
+
+                        <View style={styles.foodBottom}>
+                          <View>
+                            {food.originalPrice &&
+                              food.originalPrice > food.price && (
+                                <Text
+                                  style={{
+                                    fontSize: 10,
+                                    color: COLORS.muted,
+                                    textDecorationLine: "line-through",
+                                    marginBottom: 2,
+                                  }}
+                                >
+                                  {formatPrice(food.originalPrice)}
+                                </Text>
+                              )}
+
+                            <Text
+                              style={[
+                                styles.price,
+                                { color: COLORS.primaryDark },
+                              ]}
+                            >
+                              {formatPrice(food.price)}
+                            </Text>
+                          </View>
+
+                          <Pressable
+                            style={[
+                              styles.button,
+                              { backgroundColor: COLORS.primaryDark },
+                            ]}
+                            onPress={() => openFoodDetail(food)}
+                          >
+                            <Text
+                              style={[styles.buttonText, { color: "#FFFFFF" }]}
+                            >
+                              Pesan
+                            </Text>
+                          </Pressable>
+                        </View>
+                      </View>
                     </View>
-                  </View>
-                </View>
-              ))}
+                  );
+                })}
+              </View>
+            )}
           </>
         )}
 
         {/* FOOTER */}
-        <View style={styles.footer}>
-          <Text style={styles.footerTitle}>TapEat</Text>
-          <Text style={styles.footerText}>Pesan langsung dari meja kantin</Text>
-          <Text style={styles.footerCopyright}>
+        <View
+          style={[
+            styles.footer,
+            {
+              backgroundColor: COLORS.background,
+              borderTopColor: COLORS.border,
+            },
+          ]}
+        >
+          <Text style={[styles.footerTitle, { color: COLORS.primaryDark }]}>
+            TapEat
+          </Text>
+          <Text style={[styles.footerText, { color: COLORS.muted }]}>
+            Pesan langsung dari meja kantin
+          </Text>
+          <Text style={[styles.footerCopyright, { color: COLORS.muted }]}>
             © 2026 TapEat • Kantin Teknik UMM
           </Text>
         </View>
       </ScrollView>
 
-      {/* POP-UP PROFIL */}
+      {/* MODAL PROFIL */}
       <Modal
         visible={profileVisible}
         transparent
@@ -731,13 +1113,12 @@ export default function Index() {
         <View
           style={{
             flex: 1,
-            backgroundColor: "rgba(0,0,0,0.45)",
+            backgroundColor: "rgba(40,20,30,0.45)",
             justifyContent: "center",
             alignItems: "center",
             padding: 20,
           }}
         >
-          {/* BACKDROP */}
           <Pressable
             onPress={() => setProfileVisible(false)}
             style={{
@@ -749,22 +1130,22 @@ export default function Index() {
             }}
           />
 
-          {/* KARTU PROFIL */}
           <View
             style={{
               width: "100%",
               maxWidth: 400,
-              backgroundColor: "#FFFFFF",
-              borderRadius: 18,
+              backgroundColor: COLORS.surface,
+              borderRadius: 20,
               padding: 22,
+              borderWidth: 1,
+              borderColor: COLORS.border,
               elevation: 10,
-              shadowColor: "#000000",
+              shadowColor: COLORS.primaryDark,
               shadowOffset: { width: 0, height: 4 },
-              shadowOpacity: 0.2,
-              shadowRadius: 10,
+              shadowOpacity: 0.15,
+              shadowRadius: 12,
             }}
           >
-            {/* JUDUL */}
             <View
               style={{
                 flexDirection: "row",
@@ -776,15 +1157,15 @@ export default function Index() {
               <Text
                 style={{
                   fontSize: 19,
-                  fontWeight: "bold",
-                  color: "#171717",
+                  fontWeight: "800",
+                  color: COLORS.text,
                 }}
               >
                 Profil Akun
               </Text>
 
               <Pressable onPress={() => setProfileVisible(false)}>
-                <Text style={{ fontSize: 23, color: "#777777" }}>×</Text>
+                <Text style={{ fontSize: 23, color: COLORS.muted }}>×</Text>
               </Pressable>
             </View>
 
@@ -801,7 +1182,7 @@ export default function Index() {
                   width: 48,
                   height: 48,
                   borderRadius: 24,
-                  backgroundColor: "#EEEEFF",
+                  backgroundColor: COLORS.primaryLight,
                   justifyContent: "center",
                   alignItems: "center",
                   overflow: "hidden",
@@ -822,8 +1203,8 @@ export default function Index() {
                 <Text
                   style={{
                     fontSize: 15,
-                    fontWeight: "bold",
-                    color: "#171717",
+                    fontWeight: "700",
+                    color: COLORS.text,
                   }}
                 >
                   Akun Saya
@@ -832,7 +1213,7 @@ export default function Index() {
                 <Text
                   style={{
                     fontSize: 12,
-                    color: "#777777",
+                    color: COLORS.muted,
                     marginTop: 4,
                   }}
                 >
@@ -842,7 +1223,7 @@ export default function Index() {
                 <Text
                   style={{
                     fontSize: 11,
-                    color: "#16A34A",
+                    color: COLORS.success,
                     marginTop: 5,
                     fontWeight: "600",
                   }}
@@ -855,17 +1236,17 @@ export default function Index() {
             <View
               style={{
                 height: 1,
-                backgroundColor: "#EEEEEE",
+                backgroundColor: COLORS.border,
                 marginVertical: 20,
               }}
             />
 
-            {/* AKUN SEBELUMNYA */}
+            {/* RIWAYAT AKUN */}
             <Text
               style={{
                 fontSize: 14,
-                fontWeight: "bold",
-                color: "#171717",
+                fontWeight: "700",
+                color: COLORS.text,
                 marginBottom: 12,
               }}
             >
@@ -873,12 +1254,12 @@ export default function Index() {
             </Text>
 
             {historyLoading ? (
-              <ActivityIndicator color="#171717" />
+              <ActivityIndicator color={COLORS.primaryDark} />
             ) : accountHistory.length === 0 ? (
               <Text
                 style={{
                   fontSize: 12,
-                  color: "#888888",
+                  color: COLORS.muted,
                   marginBottom: 18,
                 }}
               >
@@ -894,7 +1275,7 @@ export default function Index() {
                     alignItems: "center",
                     paddingVertical: 12,
                     borderBottomWidth: 1,
-                    borderBottomColor: "#EEEEEE",
+                    borderBottomColor: COLORS.border,
                   }}
                 >
                   <View
@@ -902,7 +1283,7 @@ export default function Index() {
                       width: 38,
                       height: 38,
                       borderRadius: 19,
-                      backgroundColor: "#EEEEFF",
+                      backgroundColor: COLORS.primaryLight,
                       alignItems: "center",
                       justifyContent: "center",
                     }}
@@ -915,18 +1296,18 @@ export default function Index() {
                       style={{
                         fontSize: 13,
                         fontWeight: "600",
-                        color: "#171717",
+                        color: COLORS.text,
                       }}
                     >
                       {email}
                     </Text>
 
-                    <Text style={{ fontSize: 11, color: "#888888" }}>
+                    <Text style={{ fontSize: 11, color: COLORS.muted }}>
                       Pernah digunakan
                     </Text>
                   </View>
 
-                  <Text style={{ fontSize: 22, color: "#888888" }}>›</Text>
+                  <Text style={{ fontSize: 22, color: COLORS.muted }}>›</Text>
                 </Pressable>
               ))
             )}
@@ -936,24 +1317,24 @@ export default function Index() {
               onPress={handleLogout}
               disabled={authLoading}
               style={{
-                backgroundColor: "#FFF1F0",
+                backgroundColor: COLORS.dangerLight,
                 borderWidth: 1,
-                borderColor: "#FFD6D3",
+                borderColor: "#EBD1D5",
                 paddingVertical: 12,
-                borderRadius: 10,
+                borderRadius: 12,
                 alignItems: "center",
                 marginTop: 18,
                 opacity: authLoading ? 0.6 : 1,
               }}
             >
               {authLoading ? (
-                <ActivityIndicator color="#DC2626" />
+                <ActivityIndicator color={COLORS.danger} />
               ) : (
                 <Text
                   style={{
-                    color: "#DC2626",
+                    color: COLORS.danger,
                     fontSize: 14,
-                    fontWeight: "bold",
+                    fontWeight: "700",
                   }}
                 >
                   Keluar dari Akun
@@ -965,8 +1346,8 @@ export default function Index() {
               <Text
                 style={{
                   color: logoutMessage.startsWith("Gagal")
-                    ? "#DC2626"
-                    : "#666666",
+                    ? COLORS.danger
+                    : COLORS.muted,
                   fontSize: 12,
                   textAlign: "center",
                   marginTop: 12,
@@ -979,7 +1360,7 @@ export default function Index() {
         </View>
       </Modal>
 
-      {/* POP-UP PINDAH AKUN */}
+      {/* MODAL PINDAH AKUN */}
       <Modal
         visible={selectedAccount !== ""}
         transparent
@@ -989,7 +1370,7 @@ export default function Index() {
         <View
           style={{
             flex: 1,
-            backgroundColor: "rgba(0,0,0,0.45)",
+            backgroundColor: "rgba(40,20,30,0.45)",
             justifyContent: "center",
             alignItems: "center",
             padding: 20,
@@ -1010,17 +1391,18 @@ export default function Index() {
             style={{
               width: "100%",
               maxWidth: 400,
-              backgroundColor: "#FFFFFF",
-              borderRadius: 18,
+              backgroundColor: COLORS.surface,
+              borderRadius: 20,
               padding: 22,
+              borderWidth: 1,
+              borderColor: COLORS.border,
               elevation: 10,
-              shadowColor: "#000000",
+              shadowColor: COLORS.primaryDark,
               shadowOffset: { width: 0, height: 4 },
-              shadowOpacity: 0.2,
-              shadowRadius: 10,
+              shadowOpacity: 0.15,
+              shadowRadius: 12,
             }}
           >
-            {/* JUDUL PINDAH AKUN */}
             <View
               style={{
                 flexDirection: "row",
@@ -1032,22 +1414,22 @@ export default function Index() {
               <Text
                 style={{
                   fontSize: 19,
-                  fontWeight: "bold",
-                  color: "#171717",
+                  fontWeight: "800",
+                  color: COLORS.text,
                 }}
               >
                 Pindah Akun
               </Text>
 
               <Pressable disabled={switchLoading} onPress={closeSwitchModal}>
-                <Text style={{ fontSize: 23, color: "#777777" }}>×</Text>
+                <Text style={{ fontSize: 23, color: COLORS.muted }}>×</Text>
               </Pressable>
             </View>
 
             <Text
               style={{
                 fontSize: 13,
-                color: "#777777",
+                color: COLORS.muted,
                 marginBottom: 8,
               }}
             >
@@ -1057,15 +1439,15 @@ export default function Index() {
             <Text
               style={{
                 fontSize: 14,
-                fontWeight: "bold",
-                color: "#171717",
+                fontWeight: "700",
+                color: COLORS.text,
                 marginBottom: 16,
               }}
             >
               {selectedAccount}
             </Text>
 
-            {/* INPUT PASSWORD */}
+            {/* PASSWORD */}
             <TextInput
               value={switchPassword}
               onChangeText={(value) => {
@@ -1073,16 +1455,18 @@ export default function Index() {
                 setSwitchMessage("");
               }}
               placeholder="Masukkan password"
+              placeholderTextColor={COLORS.muted}
               secureTextEntry
               editable={!switchLoading}
               autoCapitalize="none"
               style={{
                 borderWidth: 1,
-                borderColor: "#DDDDDD",
-                borderRadius: 10,
+                borderColor: COLORS.border,
+                borderRadius: 12,
                 padding: 13,
                 marginBottom: 12,
-                color: "#171717",
+                color: COLORS.text,
+                backgroundColor: COLORS.background,
               }}
             />
 
@@ -1093,8 +1477,8 @@ export default function Index() {
                   color:
                     switchMessage.startsWith("Gagal") ||
                     switchMessage.startsWith("Terjadi")
-                      ? "#DC2626"
-                      : "#666666",
+                      ? COLORS.danger
+                      : COLORS.muted,
                   fontSize: 12,
                   marginBottom: 12,
                 }}
@@ -1103,14 +1487,14 @@ export default function Index() {
               </Text>
             )}
 
-            {/* TOMBOL MASUK */}
+            {/* MASUK */}
             <Pressable
               onPress={handleSwitchAccount}
               disabled={switchLoading}
               style={{
-                backgroundColor: "#171717",
+                backgroundColor: COLORS.primaryDark,
                 paddingVertical: 13,
-                borderRadius: 10,
+                borderRadius: 12,
                 alignItems: "center",
                 opacity: switchLoading ? 0.6 : 1,
               }}
@@ -1121,7 +1505,7 @@ export default function Index() {
                 <Text
                   style={{
                     color: "#FFFFFF",
-                    fontWeight: "bold",
+                    fontWeight: "700",
                   }}
                 >
                   Masuk
@@ -1139,11 +1523,13 @@ export default function Index() {
                 marginTop: 5,
               }}
             >
-              <Text style={{ color: "#777777" }}>Batal</Text>
+              <Text style={{ color: COLORS.muted }}>Batal</Text>
             </Pressable>
           </View>
         </View>
       </Modal>
-    </>
+
+      <BuyerBottomNav />
+    </View>
   );
 }

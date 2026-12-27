@@ -5,6 +5,8 @@ export interface Food {
   price: number;
   category: string;
   emoji: string;
+  originalPrice?: number;
+  discountPercent?: number;
 }
 
 export interface ApiResponse<T> {

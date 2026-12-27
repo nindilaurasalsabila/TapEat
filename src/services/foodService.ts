@@ -1,9 +1,10 @@
 
 import type { ApiResponse, Food } from "../types/food";
 import { delay } from "../utils/delay";
+import { supabase } from "./supabase";
 
 // ==========================================
-// 1. DATA MENU LOKAL (FALLBACK)
+// 1. DATA MENU LOKAL (FALLBACK UNTUK DEMO)
 // ==========================================
 
 const MOCK_FOODS: Food[] = [
@@ -47,7 +48,7 @@ const MOCK_FOODS: Food[] = [
 // ==========================================
 
 export function fetchMenuLocal(
-  isSuccess: boolean = true
+  isSuccess: boolean = true,
 ): Promise<ApiResponse<Food[]>> {
   return new Promise((resolve, reject) => {
     delay(1000).then(() => {
@@ -58,25 +59,33 @@ export function fetchMenuLocal(
           message: "Menu berhasil dimuat",
         });
       } else {
-        reject(new Error("Gagal mengambil data menu dari server"));
+        reject(new Error("Gagal mengambil data menu lokal"));
       }
     });
   });
 }
 
 // ==========================================
-// 3. PRE-BUILT ASYNC FUNCTION
-// async/await dan fetch()
+// 3. CHECK SUPABASE SERVER STATUS
 // ==========================================
 
 export async function checkServerStatus(): Promise<{ status: string }> {
-  const response = await fetch("https://dummyjson.com/test");
-
-  if (!response.ok) {
-    throw new Error("Gagal terhubung ke API dummy");
+  if (!supabase) {
+    throw new Error("Supabase belum dikonfigurasi");
   }
 
-  return await response.json();
+  const { error } = await supabase
+    .from("tapeat_menu_items")
+    .select("id")
+    .limit(1);
+
+  if (error) {
+    throw new Error("Gagal terhubung ke Supabase: " + error.message);
+  }
+
+  return {
+    status: "Supabase connected",
+  };
 }
 
 // ==========================================
@@ -89,87 +98,188 @@ interface DummyProduct {
   description: string;
   price: number;
   category: string;
+  discountPercentage?: number;
 }
 
 interface DummyProductsResponse {
   products: DummyProduct[];
+  total: number;
+  skip: number;
+  limit: number;
 }
 
 // ==========================================
-// 5. MENGAMBIL MENU DARI EXTERNAL API
+// 5. CHECK EXTERNAL API STATUS
+// async/await dan fetch()
+// ==========================================
+
+export async function checkExternalApiStatus(): Promise<{
+  status: string;
+}> {
+  const response = await fetchWithTimeout("https://dummyjson.com/test");
+
+  if (!response.ok) {
+    throw new Error("Gagal terhubung ke External API");
+  }
+
+  return {
+    status: "External API connected",
+  };
+}
+
+// ==========================================
+// 6. MENGAMBIL DATA DARI EXTERNAL API
+// DummyJSON - Groceries
+// Tetap dipertahankan untuk kebutuhan
+// pengujian External API.
+// ID dari API ini bukan ID menu Supabase.
+// ==========================================
+
+export async function fetchMenuFromExternalAPI(): Promise<ApiResponse<Food[]>> {
+  const response = await fetchWithTimeout(
+    "https://dummyjson.com/products/category/groceries?limit=30",
+  );
+
+  if (!response.ok) {
+    throw new Error(
+      `Gagal mengambil data External API. Status: ${response.status}`,
+    );
+  }
+
+  const result: DummyProductsResponse = await response.json();
+
+  if (!result.products || result.products.length === 0) {
+    throw new Error("External API tidak mengembalikan data produk");
+  }
+
+  const drinkKeywords = [
+    "drink",
+    "juice",
+    "milk",
+    "coffee",
+    "tea",
+    "water",
+    "soda",
+    "cola",
+    "beverage",
+  ];
+
+  const foods: Food[] = result.products.map((product) => {
+    const productName = product.title.toLowerCase();
+
+    const isDrink = drinkKeywords.some((keyword) =>
+      productName.includes(keyword),
+    );
+
+    const originalPrice = Math.round(product.price * 16000);
+    const discountPercent = Math.round(
+      product.discountPercentage ?? 0,
+    );
+
+    const hasDiscount =
+      discountPercent > 0 && discountPercent < 100;
+
+    const finalPrice = hasDiscount
+      ? Math.round(originalPrice * (1 - discountPercent / 100))
+      : originalPrice;
+
+    return {
+      id: product.id,
+      name: product.title,
+      description: product.description,
+      price: finalPrice,
+      originalPrice: hasDiscount ? originalPrice : undefined,
+      discountPercent: hasDiscount ? discountPercent : undefined,
+      category: isDrink ? "Minuman" : "Makanan",
+      emoji: isDrink ? "🥤" : "🍱",
+    };
+  });
+
+  return {
+    success: true,
+    data: foods,
+    message: "Data berhasil diambil dari External API",
+  };
+}
+
+// ==========================================
+// 7. MENGAMBIL MENU UTAMA
+// SUMBER UTAMA: SUPABASE
+//
+// Penting:
+// Menu checkout harus menggunakan ID asli
+// dari tabel tapeat_menu_items.
+// Jangan gunakan ID DummyJSON atau lokal
+// untuk membuat transaksi pembayaran.
 // ==========================================
 
 export async function fetchMenuFromAPI(): Promise<ApiResponse<Food[]>> {
-  try {
-    // Mengambil produk groceries dari DummyJSON
-    const response = await fetchWithTimeout(
-      "https://dummyjson.com/products/category/groceries?limit=30"
-    );
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia.");
+  }
 
-    if (!response.ok) {
-      throw new Error("Gagal mengambil menu dari External API");
+  const { data, error } = await supabase
+    .from("tapeat_menu_items")
+    .select("id, name, description, price, category, emoji")
+    .eq("is_available", true)
+    .order("id", { ascending: true });
+
+  if (error) {
+    console.error("Gagal mengambil menu Supabase:", error);
+
+    throw new Error(
+      "Gagal mengambil menu dari Supabase: " + error.message,
+    );
+  }
+
+  if (!data || data.length === 0) {
+    throw new Error("Belum ada menu tersedia di Supabase.");
+  }
+
+  const foods: Food[] = data.map((item) => {
+    const menuId = Number(item.id);
+    const menuPrice = Number(item.price);
+
+    // ID harus sesuai dengan ID numerik di database.
+    if (!Number.isSafeInteger(menuId) || menuId < 1) {
+      throw new Error(
+        `ID menu ${item.name ?? "tanpa nama"} tidak valid di database.`,
+      );
     }
 
-    const result: DummyProductsResponse = await response.json();
-
-    // Kata kunci untuk mendeteksi minuman
-    const drinkKeywords = [
-      "drink",
-      "juice",
-      "milk",
-      "coffee",
-      "tea",
-      "water",
-      "soda",
-      "cola",
-      "beverage",
-    ];
-
-    // Mengubah data API menjadi format Food
-    const foods: Food[] = result.products.map((product) => {
-      const productName = product.title.toLowerCase();
-
-      const isDrink = drinkKeywords.some((keyword) =>
-        productName.includes(keyword)
+    if (!Number.isSafeInteger(menuPrice) || menuPrice < 1) {
+      throw new Error(
+        `Harga menu ${item.name ?? "tanpa nama"} tidak valid di database.`,
       );
-
-      return {
-        id: product.id,
-        name: product.title,
-        description: product.description,
-        price: Math.round(product.price * 16000),
-        category: isDrink ? "Minuman" : "Makanan",
-        emoji: isDrink ? "🥤" : "🍱",
-      };
-    });
+    }
 
     return {
-      success: true,
-      data: foods,
-      message: "Menu berhasil diambil dari External API",
+      id: menuId,
+      name: item.name,
+      description: item.description ?? "",
+      price: menuPrice,
+      category: item.category ?? "Makanan",
+      emoji: item.emoji ?? "🍽️",
     };
+  });
 
-  } catch (error) {
-    console.error("Gagal mengambil data API:", error);
+  console.log("Sumber menu: Supabase");
+  console.log("Jumlah menu dari database:", foods.length);
 
-    // Menggunakan menu lokal jika API gagal
-    const fallback = await fetchMenuLocal();
-
-    return {
-      success: true,
-      data: fallback.data,
-      message: "Menggunakan menu lokal karena API tidak dapat dijangkau",
-    };
-  }
+  return {
+    success: true,
+    data: foods,
+    message: "Menu berhasil diambil dari Supabase",
+  };
 }
 
 // ==========================================
-// 6. FETCH DENGAN TIMEOUT
+// 8. FETCH DENGAN TIMEOUT
 // ==========================================
 
 async function fetchWithTimeout(
   url: string,
-  timeoutMs: number = 10000
+  timeoutMs: number = 10000,
 ): Promise<Response> {
   const controller = new AbortController();
 

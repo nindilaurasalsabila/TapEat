@@ -7,7 +7,7 @@ import { AuthProvider, useAuth } from "../contexts/AuthContext";
 import { CartProvider } from "../contexts/CartContext";
 
 function RootNavigator() {
-  const { session, loading } = useAuth();
+  const { session, loading, role, roleLoading } = useAuth();
 
   const segments = useSegments();
   const router = useRouter();
@@ -17,20 +17,42 @@ function RootNavigator() {
 
   const lastHandledNotification = useRef<string | null>(null);
 
-  // Mengarahkan pengguna sesuai status autentikasi
+  // Navigasi berdasarkan status login dan role
   useEffect(() => {
-    if (loading) return;
+    if (loading || roleLoading) return;
 
-    const inAuthRoute = segments[0] === "auth";
+    const currentRoute = segments[0] as string;
 
-    if (!session && !inAuthRoute) {
-      router.replace("/auth");
-    } else if (session && inAuthRoute) {
-      router.replace("/");
+    const inAuthRoute = currentRoute === "auth";
+    const inAdminRoute = currentRoute === "admin";
+    const inProfileRoute = currentRoute === "profile";
+    const inNotificationsRoute = currentRoute === "notifications";
+
+    // Pengguna yang belum login diarahkan ke autentikasi
+    if (!session) {
+      if (!inAuthRoute) {
+        router.replace("/auth");
+      }
+      return;
     }
-  }, [session, loading, segments, router]);
 
-  // Menerima notifikasi ketika aplikasi sedang terbuka
+    // Admin boleh membuka dashboard, profil, dan notifikasi
+    if (role === "admin") {
+      if (!inAdminRoute && !inProfileRoute && !inNotificationsRoute) {
+        router.replace("/admin" as any);
+      }
+      return;
+    }
+
+    // Pembeli tidak boleh membuka halaman khusus admin
+    if (role === "buyer") {
+      if (inAuthRoute || inAdminRoute) {
+        router.replace("/");
+      }
+    }
+  }, [session, loading, role, roleLoading, segments, router]);
+
+  // Listener notifikasi ketika aplikasi sedang aktif
   useEffect(() => {
     const receivedSubscription = Notifications.addNotificationReceivedListener(
       (notification) => {
@@ -43,20 +65,18 @@ function RootNavigator() {
       },
     );
 
-    // Membersihkan listener ketika komponen dilepas
     return () => {
       receivedSubscription.remove();
     };
   }, []);
 
-  // Mendeteksi notifikasi yang ditekan
+  // Listener ketika pengguna membuka notifikasi
   useEffect(() => {
     const responseSubscription =
       Notifications.addNotificationResponseReceivedListener((response) => {
         setNotificationResponse(response);
       });
 
-    // Memeriksa apakah aplikasi dibuka melalui notifikasi
     Notifications.getLastNotificationResponseAsync()
       .then((response) => {
         if (response) {
@@ -67,16 +87,28 @@ function RootNavigator() {
         console.error("Gagal membaca respons notifikasi:", error);
       });
 
-    return () => responseSubscription.remove();
+    return () => {
+      responseSubscription.remove();
+    };
   }, []);
 
-  // Membuka halaman tujuan setelah autentikasi siap
+  // Navigasi dari notifikasi ke struk pesanan pembeli
   useEffect(() => {
-    if (loading || !session || !notificationResponse) return;
+    if (
+      loading ||
+      roleLoading ||
+      !session ||
+      role !== "buyer" ||
+      !notificationResponse
+    ) {
+      return;
+    }
 
     const notificationId = notificationResponse.notification.request.identifier;
 
-    if (lastHandledNotification.current === notificationId) return;
+    if (lastHandledNotification.current === notificationId) {
+      return;
+    }
 
     const data = notificationResponse.notification.request.content.data;
 
@@ -94,9 +126,10 @@ function RootNavigator() {
       Notifications.clearLastNotificationResponse();
       setNotificationResponse(null);
     }
-  }, [loading, session, notificationResponse, router]);
+  }, [loading, roleLoading, session, role, notificationResponse, router]);
 
-  if (loading) {
+  // Loading ketika session atau role sedang diperiksa
+  if (loading || (session && roleLoading)) {
     return (
       <View
         style={{
@@ -112,39 +145,102 @@ function RootNavigator() {
 
   return (
     <Stack>
+      {/* BERANDA */}
       <Stack.Screen
         name="index"
-        options={{ title: "Beranda TapEat", headerShown: false }}
+        options={({ route }) => ({
+          title: "Beranda TapEat",
+          headerShown: false,
+          animation:
+            (route.params as any)?.tabDirection === "back"
+              ? "slide_from_left"
+              : "slide_from_right",
+        })}
       />
 
+      {/* AUTENTIKASI */}
       <Stack.Screen
         name="auth"
-        options={{ title: "Autentikasi", headerShown: false }}
+        options={{
+          title: "Autentikasi",
+          headerShown: false,
+        }}
       />
 
+      {/* ADMIN */}
+      <Stack.Screen
+        name="admin"
+        options={{
+          title: "Dashboard Admin",
+          headerShown: false,
+        }}
+      />
+
+      {/* DETAIL PESANAN */}
       <Stack.Screen name="detail/[id]" options={{ title: "Detail Pesanan" }} />
 
+      {/* AKSES PERANGKAT */}
       <Stack.Screen name="device-access" options={{ title: "Device Access" }} />
 
+      {/* AKSES LOKASI */}
       <Stack.Screen
         name="location-access"
         options={{ title: "Lokasi Pengantaran" }}
       />
 
+      {/* FOTO PROFIL */}
       <Stack.Screen name="profile-photo" options={{ title: "Foto Profil" }} />
 
+      {/* SCAN MEJA */}
       <Stack.Screen name="scan-table" options={{ title: "Scan QR Meja" }} />
 
+      {/* KERANJANG */}
       <Stack.Screen name="cart" options={{ title: "Keranjang Belanja" }} />
 
+      {/* CHECKOUT */}
       <Stack.Screen name="checkout" options={{ title: "Checkout Pesanan" }} />
 
+      {/* NOTIFIKASI */}
       <Stack.Screen
         name="notifications"
         options={{ title: "Notifikasi TapEat" }}
       />
 
+      {/* STRUK PESANAN */}
       <Stack.Screen name="order-receipt" options={{ title: "Struk Pesanan" }} />
+
+      {/* RIWAYAT PESANAN */}
+      <Stack.Screen
+        name="order-history"
+        options={({ route }) => ({
+          headerShown: false,
+          animation:
+            (route.params as any)?.tabDirection === "back"
+              ? "slide_from_left"
+              : "slide_from_right",
+        })}
+      />
+
+      {/* PROFIL */}
+      <Stack.Screen
+        name="profile"
+        options={({ route }) => ({
+          headerShown: false,
+          animation:
+            (route.params as any)?.tabDirection === "back"
+              ? "slide_from_left"
+              : "slide_from_right",
+        })}
+      />
+
+      {/* RATING PESANAN */}
+      <Stack.Screen
+        name="rate-order"
+        options={{
+          title: "Beri Rating",
+          headerShown: false,
+        }}
+      />
     </Stack>
   );
 }

@@ -1,16 +1,17 @@
 import {
-    CameraView,
-    useCameraPermissions,
-    type BarcodeScanningResult,
+  CameraView,
+  useCameraPermissions,
+  type BarcodeScanningResult,
 } from "expo-camera";
 import { useIsFocused, useRouter } from "expo-router";
 import { useState } from "react";
 import {
-    ActivityIndicator,
-    Pressable,
-    StyleSheet,
-    Text,
-    View,
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
 
 type ScanResult = {
@@ -52,8 +53,6 @@ export default function ScanTableScreen() {
   function useSelectedTable() {
     if (!scanResult?.tableNumber) return;
 
-    // Mengirim nomor meja ke halaman beranda.
-    // Menu di beranda hanya ditampilkan setelah nomor meja valid diterima.
     router.replace({
       pathname: "/",
       params: { table: scanResult.tableNumber },
@@ -63,8 +62,13 @@ export default function ScanTableScreen() {
   if (!permission) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator color="#16A36A" size="large" />
-        <Text style={styles.description}>Memeriksa izin kamera...</Text>
+        <View style={styles.loadingIcon}>
+          <ActivityIndicator color="#C66D8E" size="large" />
+        </View>
+        <Text style={styles.title}>Menyiapkan Kamera</Text>
+        <Text style={styles.description}>
+          Mohon tunggu, TapEat sedang memeriksa izin kamera.
+        </Text>
       </View>
     );
   }
@@ -73,112 +77,254 @@ export default function ScanTableScreen() {
     return (
       <View style={styles.center}>
         <View style={styles.permissionIcon}>
-          <Text style={{ fontSize: 32 }}>📷</Text>
+          <Text style={styles.largeEmoji}>📷</Text>
         </View>
-        <Text style={styles.title}>Izin Akses Kamera</Text>
+
+        <Text style={styles.eyebrow}>SELAMAT DATANG DI TAPEAT</Text>
+        <Text style={styles.title}>Izinkan Akses Kamera</Text>
+
         <Text style={styles.description}>
-          TapEat membutuhkan akses kamera untuk memindai QR Code nomor meja.
+          Kami membutuhkan akses kamera untuk memindai QR Code meja agar
+          pesananmu dapat dikirim ke meja yang tepat.
         </Text>
-        <Pressable style={styles.button} onPress={requestPermission}>
+
+        <Pressable
+          style={({ pressed }) => [
+            styles.button,
+            pressed && styles.buttonPressed,
+          ]}
+          onPress={requestPermission}
+        >
           <Text style={styles.buttonText}>Izinkan Kamera</Text>
+          <Text style={styles.buttonArrow}>→</Text>
         </Pressable>
+
+        <Text style={styles.footer}>
+          TapEat • Pesan makanan jadi lebih mudah
+        </Text>
       </View>
     );
   }
- 
+
   return (
     <View style={styles.container}>
-      <Text style={styles.eyebrow}>TAPEAT • PEMESANAN DINE-IN</Text>
-      <Text style={styles.title}>Scan QR Meja</Text>
-      <Text style={styles.description}>
-        Pindai QR Code pada meja kantin. Setelah nomor meja dikenali, kamu bisa
-        melanjutkan ke daftar menu TapEat.
-      </Text>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scrollContent}
+      >
+        {/* HEADER */}
+        <View style={styles.header}>
+          <View style={styles.brandIcon}>
+            <Text style={styles.brandEmoji}>🍽️</Text>
+          </View>
 
-      <View style={styles.cameraCard}>
-        {!scanned && isFocused ? (
-          <CameraView
-            style={styles.camera}
-            facing="back"
-            barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
-            onBarcodeScanned={handleBarcodeScanned}
-          >
-            <View style={styles.overlay}>
-              <View style={styles.scanFrame} />
-              <Text style={styles.cameraHint}>
-                Arahkan QR Code ke dalam kotak
+          <View style={styles.brandTextContainer}>
+            <Text style={styles.brandName}>TapEat</Text>
+            <Text style={styles.brandSubtitle}>CAMPUS FOOD ORDERING</Text>
+          </View>
+
+          <View style={styles.dineBadge}>
+            <View style={styles.onlineDot} />
+            <Text style={styles.dineText}>DINE IN</Text>
+          </View>
+        </View>
+
+        {/* INTRODUCTION */}
+        <View style={styles.intro}>
+          <Text style={styles.eyebrow}>LANGKAH 01 • MULAI PESANAN</Text>
+
+          <Text style={styles.title}>
+            Scan Meja{"\n"}
+            <Text style={styles.titleHighlight}>Kamu ✨</Text>
+          </Text>
+
+          <Text style={styles.description}>
+            Sebelum menikmati makanan favoritmu, pindai QR Code yang tersedia di
+            meja kantin untuk memulai pesanan.
+          </Text>
+        </View>
+
+        {/* CAMERA CARD */}
+        <View style={styles.cameraCard}>
+          <View style={styles.cameraHeader}>
+            <View>
+              <Text style={styles.cameraTitle}>Pemindai QR Code</Text>
+              <Text style={styles.cameraSubtitle}>
+                Posisikan QR di dalam bingkai
               </Text>
             </View>
-          </CameraView>
-        ) : (
-          <View style={styles.scannedCamera}>
-            {scanned ? (
+
+            <View style={styles.cameraStatus}>
+              <View style={styles.cameraStatusDot} />
+              <Text style={styles.cameraStatusText}>READY</Text>
+            </View>
+          </View>
+
+          <View style={styles.cameraWrapper}>
+            {!scanned && isFocused ? (
+              <CameraView
+                style={styles.camera}
+                facing="back"
+                barcodeScannerSettings={{
+                  barcodeTypes: ["qr"],
+                }}
+                onBarcodeScanned={handleBarcodeScanned}
+              >
+                <View style={styles.overlay}>
+                  <View style={styles.scanFrame}>
+                    <View style={[styles.corner, styles.topLeft]} />
+                    <View style={[styles.corner, styles.topRight]} />
+                    <View style={[styles.corner, styles.bottomLeft]} />
+                    <View style={[styles.corner, styles.bottomRight]} />
+                  </View>
+
+                  <View style={styles.cameraHint}>
+                    <Text style={styles.cameraHintText}>
+                      Arahkan QR Code ke sini
+                    </Text>
+                  </View>
+                </View>
+              </CameraView>
+            ) : (
+              <View style={styles.scannedCamera}>
+                {scanned ? (
+                  <>
+                    <View style={styles.successIcon}>
+                      <Text style={styles.successCheck}>✓</Text>
+                    </View>
+                    <Text style={styles.scannedText}>
+                      QR Code berhasil dibaca!
+                    </Text>
+                    <Text style={styles.scannedSubtext}>
+                      Sedang memproses hasil pemindaian
+                    </Text>
+                  </>
+                ) : (
+                  <>
+                    <ActivityIndicator color="#C66D8E" size="large" />
+                    <Text style={styles.cameraWaitingText}>
+                      Menyiapkan kamera...
+                    </Text>
+                  </>
+                )}
+              </View>
+            )}
+          </View>
+
+          <View style={styles.cameraFooter}>
+            <Text style={styles.cameraFooterIcon}>📱</Text>
+            <Text style={styles.cameraFooterText}>
+              Pastikan QR Code terlihat jelas dan tidak terhalang.
+            </Text>
+          </View>
+        </View>
+
+        {/* SCAN RESULT */}
+        {scanResult && (
+          <View
+            style={[
+              styles.resultCard,
+              !scanResult.tableNumber && styles.errorCard,
+            ]}
+          >
+            {scanResult.tableNumber ? (
               <>
-                <Text style={{ fontSize: 42 }}>✓</Text>
-                <Text style={styles.scannedText}>QR Code berhasil dibaca</Text>
+                <View style={styles.resultTop}>
+                  <View style={styles.resultIcon}>
+                    <Text style={styles.resultEmoji}>✓</Text>
+                  </View>
+                  <View style={styles.resultTopText}>
+                    <Text style={styles.resultLabel}>BERHASIL DITEMUKAN</Text>
+                    <Text style={styles.resultHeading}>Meja kamu siap!</Text>
+                  </View>
+                </View>
+
+                <View style={styles.tableNumberBox}>
+                  <Text style={styles.tableNumberLabel}>NOMOR MEJA</Text>
+                  <Text style={styles.tableNumber}>
+                    {scanResult.tableNumber}
+                  </Text>
+                </View>
+
+                <Text style={styles.resultDescription}>
+                  Pastikan nomor meja sesuai dengan tempat kamu duduk sebelum
+                  melanjutkan.
+                </Text>
+
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.button,
+                    pressed && styles.buttonPressed,
+                  ]}
+                  onPress={useSelectedTable}
+                >
+                  <Text style={styles.buttonText}>Lanjut ke Menu</Text>
+                  <Text style={styles.buttonArrow}>→</Text>
+                </Pressable>
               </>
             ) : (
-              <ActivityIndicator color="#FFFFFF" />
+              <>
+                <View style={styles.errorIcon}>
+                  <Text style={styles.errorEmoji}>!</Text>
+                </View>
+
+                <Text style={styles.errorTitle}>QR Code Tidak Dikenali</Text>
+
+                <Text style={styles.resultDescription}>
+                  QR Code yang kamu pindai bukan merupakan format QR meja
+                  TapEat.
+                </Text>
+
+                <View style={styles.rawDataBox}>
+                  <Text style={styles.rawDataLabel}>DATA TERBACA</Text>
+                  <Text style={styles.rawData}>{scanResult.rawData}</Text>
+                  <Text style={styles.rawDataFormat}>
+                    Format: TAPEAT:MEJA:01
+                  </Text>
+                </View>
+
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.button,
+                    pressed && styles.buttonPressed,
+                  ]}
+                  onPress={scanAgain}
+                >
+                  <Text style={styles.buttonText}>Scan Ulang</Text>
+                  <Text style={styles.buttonArrow}>↻</Text>
+                </Pressable>
+              </>
             )}
           </View>
         )}
-      </View>
 
-      {scanResult && (
-        <View
-          style={[
-            styles.resultCard,
-            !scanResult.tableNumber && styles.errorCard,
-          ]}
-        >
-          {scanResult.tableNumber ? (
-            <>
-              <Text style={styles.resultLabel}>Nomor Meja Ditemukan</Text>
-              <Text style={styles.tableNumber}>
-                Meja {scanResult.tableNumber}
-              </Text>
-              <Text style={styles.resultDescription}>
-                Pastikan nomor meja sesuai dengan meja tempat kamu duduk.
-              </Text>
-              <Pressable style={styles.button} onPress={useSelectedTable}>
-                <Text style={styles.buttonText}>Gunakan Meja Ini</Text>
-              </Pressable>
-            </>
-          ) : (
-            <>
-              <Text style={styles.errorTitle}>QR Code Tidak Dikenali</Text>
-              <Text style={styles.resultDescription}>
-                QR Code ini bukan format QR meja TapEat.
-              </Text>
-              <Text style={styles.rawData}>
-                Data terbaca: {scanResult.rawData}
-              </Text>
-              <Text style={styles.rawData}>
-                Format yang benar: TAPEAT:MEJA:01
-              </Text>
-              <Pressable style={styles.button} onPress={scanAgain}>
-                <Text style={styles.buttonText}>Scan Lagi</Text>
-              </Pressable>
-            </>
-          )}
-        </View>
-      )}
+        {/* INFORMATION */}
+        {!scanResult && (
+          <View style={styles.infoCard}>
+            <View style={styles.infoIcon}>
+              <Text style={styles.infoEmoji}>💡</Text>
+            </View>
 
-      {!scanResult && (
-        <View style={styles.infoCard}>
-          <Text style={styles.infoTitle}>Informasi</Text>
-          <Text style={styles.infoText}>
-            Setiap meja memiliki QR Code berbeda. Pastikan kamu memindai QR Code
-            yang terpasang pada meja tempat kamu duduk.
-          </Text>
-        </View>
-      )}
+            <View style={styles.infoContent}>
+              <Text style={styles.infoTitle}>Bagaimana cara memesan?</Text>
 
-      <Pressable style={styles.backButton} onPress={() => router.back()}>
-        <Text style={styles.backText}>Kembali</Text>
-      </Pressable>
+              <Text style={styles.infoText}>
+                Setiap meja memiliki QR Code yang berbeda. Scan QR pada meja
+                tempat kamu duduk, kemudian pilih makanan dan lakukan pemesanan
+                melalui TapEat.
+              </Text>
+            </View>
+          </View>
+        )}
 
-      <Text style={styles.footer}>Menggunakan expo-camera</Text>
+        {/* BACK BUTTON */}
+        <Pressable style={styles.backButton} onPress={() => router.back()}>
+          <Text style={styles.backArrow}>←</Text>
+          <Text style={styles.backText}>Kembali</Text>
+        </Pressable>
+
+        <Text style={styles.footer}>MADE WITH ♡ BY TAPEAT</Text>
+      </ScrollView>
     </View>
   );
 }
@@ -186,171 +332,574 @@ export default function ScanTableScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F8FAFC",
-    padding: 24,
-    paddingTop: 30,
+    backgroundColor: "#FBF7F8",
   },
+
+  scrollContent: {
+    paddingHorizontal: 22,
+    paddingTop: 52,
+    paddingBottom: 25,
+  },
+
   center: {
     flex: 1,
-    backgroundColor: "#F8FAFC",
+    backgroundColor: "#FBF7F8",
     justifyContent: "center",
     alignItems: "center",
-    padding: 25,
+    padding: 28,
   },
+
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 32,
+  },
+
+  brandIcon: {
+    width: 46,
+    height: 46,
+    borderRadius: 15,
+    backgroundColor: "#FCEEF3",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  brandEmoji: {
+    fontSize: 23,
+  },
+
+  brandTextContainer: {
+    marginLeft: 11,
+    flex: 1,
+  },
+
+  brandName: {
+    color: "#49313C",
+    fontSize: 21,
+    fontWeight: "900",
+    letterSpacing: -0.6,
+  },
+
+  brandSubtitle: {
+    color: "#A28A95",
+    fontSize: 9,
+    fontWeight: "700",
+    letterSpacing: 1.3,
+    marginTop: 2,
+  },
+
+  dineBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#FCEEF3",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 20,
+  },
+
+  onlineDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: "#C66D8E",
+    marginRight: 6,
+  },
+
+  dineText: {
+    color: "#C66D8E",
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 0.8,
+  },
+
+  intro: {
+    marginBottom: 24,
+  },
+
   eyebrow: {
-    fontSize: 11,
-    fontWeight: "bold",
-    color: "#16A36A",
-    letterSpacing: 1,
+    fontSize: 10,
+    fontWeight: "800",
+    color: "#C66D8E",
+    letterSpacing: 1.5,
     marginBottom: 10,
   },
+
   title: {
-    fontSize: 25,
-    fontWeight: "bold",
-    color: "#172554",
-    marginBottom: 9,
+    fontSize: 34,
+    fontWeight: "900",
+    color: "#49313C",
+    lineHeight: 41,
+    letterSpacing: -1.1,
+    marginBottom: 10,
   },
+
+  titleHighlight: {
+    color: "#C66D8E",
+  },
+
   description: {
-    fontSize: 14,
-    lineHeight: 22,
-    color: "#64748B",
-    marginBottom: 22,
+    fontSize: 13,
+    lineHeight: 21,
+    color: "#A28A95",
+    marginBottom: 0,
   },
-  permissionIcon: {
-    width: 75,
-    height: 75,
-    borderRadius: 22,
-    backgroundColor: "#DCFCE7",
-    justifyContent: "center",
-    alignItems: "center",
-    marginBottom: 18,
-  },
+
   cameraCard: {
     width: "100%",
-    height: 350,
-    borderRadius: 16,
-    overflow: "hidden",
-    backgroundColor: "#172554",
+    backgroundColor: "#FFFFFF",
+    borderRadius: 23,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: "#F2DCE5",
+    shadowColor: "#C66D8E",
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.1,
+    shadowRadius: 15,
+    elevation: 4,
   },
-  camera: { flex: 1 },
+
+  cameraHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 14,
+  },
+
+  cameraTitle: {
+    fontSize: 15,
+    fontWeight: "800",
+    color: "#49313C",
+  },
+
+  cameraSubtitle: {
+    color: "#A28A95",
+    fontSize: 11,
+    marginTop: 4,
+  },
+
+  cameraStatus: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#FCEEF3",
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    borderRadius: 12,
+  },
+
+  cameraStatusDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: "#C66D8E",
+    marginRight: 5,
+  },
+
+  cameraStatusText: {
+    fontSize: 9,
+    color: "#C66D8E",
+    fontWeight: "800",
+  },
+
+  cameraWrapper: {
+    height: 310,
+    width: "100%",
+    borderRadius: 17,
+    overflow: "hidden",
+    backgroundColor: "#30252D",
+  },
+
+  camera: {
+    flex: 1,
+  },
+
   overlay: {
     flex: 1,
-    justifyContent: "center",
     alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(20, 10, 20, 0.12)",
   },
+
   scanFrame: {
-    width: 220,
-    height: 220,
-    borderWidth: 3,
+    width: 218,
+    height: 218,
+    position: "relative",
+  },
+
+  corner: {
+    position: "absolute",
+    width: 35,
+    height: 35,
     borderColor: "#FFFFFF",
-    borderRadius: 18,
+    borderWidth: 4,
   },
+
+  topLeft: {
+    top: 0,
+    left: 0,
+    borderRightWidth: 0,
+    borderBottomWidth: 0,
+    borderTopLeftRadius: 12,
+  },
+
+  topRight: {
+    top: 0,
+    right: 0,
+    borderLeftWidth: 0,
+    borderBottomWidth: 0,
+    borderTopRightRadius: 12,
+  },
+
+  bottomLeft: {
+    bottom: 0,
+    left: 0,
+    borderRightWidth: 0,
+    borderTopWidth: 0,
+    borderBottomLeftRadius: 12,
+  },
+
+  bottomRight: {
+    bottom: 0,
+    right: 0,
+    borderLeftWidth: 0,
+    borderTopWidth: 0,
+    borderBottomRightRadius: 12,
+  },
+
   cameraHint: {
-    color: "#FFFFFF",
-    fontSize: 13,
-    fontWeight: "600",
-    marginTop: 22,
-    backgroundColor: "rgba(0,0,0,0.45)",
-    padding: 10,
-    borderRadius: 8,
+    backgroundColor: "rgba(30, 20, 28, 0.72)",
+    paddingHorizontal: 15,
+    paddingVertical: 9,
+    borderRadius: 20,
+    marginTop: 19,
   },
+
+  cameraHintText: {
+    color: "#FFFFFF",
+    fontSize: 11,
+    fontWeight: "700",
+  },
+
+  cameraFooter: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingTop: 13,
+    paddingHorizontal: 2,
+  },
+
+  cameraFooterIcon: {
+    fontSize: 15,
+    marginRight: 8,
+  },
+
+  cameraFooterText: {
+    flex: 1,
+    color: "#A28A95",
+    fontSize: 10,
+    lineHeight: 16,
+  },
+
   scannedCamera: {
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
-    backgroundColor: "#DCFCE7",
+    backgroundColor: "#FCEEF3",
   },
+
+  successIcon: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: "#F2DCE5",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  successCheck: {
+    fontSize: 32,
+    color: "#C66D8E",
+    fontWeight: "900",
+  },
+
   scannedText: {
-    color: "#15803D",
-    fontWeight: "bold",
-    fontSize: 16,
-    marginTop: 10,
+    color: "#49313C",
+    fontWeight: "800",
+    fontSize: 15,
+    marginTop: 16,
   },
+
+  scannedSubtext: {
+    color: "#A28A95",
+    fontSize: 11,
+    marginTop: 6,
+  },
+
+  cameraWaitingText: {
+    color: "#A28A95",
+    fontSize: 12,
+    marginTop: 15,
+  },
+
   resultCard: {
-    backgroundColor: "#F0FDF4",
+    backgroundColor: "#FFFFFF",
     borderWidth: 1,
-    borderColor: "#BBF7D0",
-    borderRadius: 14,
-    padding: 18,
+    borderColor: "#F2DCE5",
+    borderRadius: 21,
+    padding: 19,
     marginTop: 20,
+  },
+
+  resultTop: {
+    flexDirection: "row",
     alignItems: "center",
   },
-  errorCard: {
-    backgroundColor: "#FFF7ED",
-    borderColor: "#FED7AA",
+
+  resultIcon: {
+    width: 43,
+    height: 43,
+    borderRadius: 14,
+    backgroundColor: "#FCEEF3",
+    justifyContent: "center",
+    alignItems: "center",
+    marginRight: 12,
   },
+
+  resultEmoji: {
+    fontSize: 22,
+    color: "#C66D8E",
+    fontWeight: "900",
+  },
+
+  resultTopText: {
+    flex: 1,
+  },
+
   resultLabel: {
-    color: "#15803D",
-    fontSize: 13,
-    fontWeight: "bold",
+    color: "#C66D8E",
+    fontSize: 9,
+    fontWeight: "900",
+    letterSpacing: 1,
   },
-  tableNumber: {
-    fontSize: 30,
-    fontWeight: "bold",
-    color: "#14532D",
-    marginVertical: 12,
-  },
-  resultDescription: {
-    color: "#64748B",
-    fontSize: 13,
-    textAlign: "center",
-    marginVertical: 10,
-  },
-  errorTitle: {
-    color: "#C2410C",
+
+  resultHeading: {
+    color: "#49313C",
     fontSize: 16,
-    fontWeight: "bold",
+    fontWeight: "800",
+    marginTop: 3,
   },
+
+  tableNumberBox: {
+    backgroundColor: "#FCEEF3",
+    borderRadius: 15,
+    alignItems: "center",
+    paddingVertical: 17,
+    marginTop: 17,
+  },
+
+  tableNumberLabel: {
+    color: "#A28A95",
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 1.3,
+  },
+
+  tableNumber: {
+    fontSize: 39,
+    fontWeight: "900",
+    color: "#C66D8E",
+    marginTop: 4,
+  },
+
+  resultDescription: {
+    color: "#A28A95",
+    fontSize: 12,
+    lineHeight: 19,
+    textAlign: "center",
+    marginTop: 13,
+  },
+
+  errorCard: {
+    backgroundColor: "#FFFFFF",
+    borderColor: "#F2DCE5",
+  },
+
+  errorIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 16,
+    backgroundColor: "#FCEEF3",
+    alignItems: "center",
+    justifyContent: "center",
+    alignSelf: "center",
+    marginBottom: 12,
+  },
+
+  errorEmoji: {
+    fontSize: 25,
+    color: "#C66D8E",
+    fontWeight: "900",
+  },
+
+  errorTitle: {
+    color: "#49313C",
+    fontSize: 17,
+    fontWeight: "900",
+    textAlign: "center",
+  },
+
+  rawDataBox: {
+    backgroundColor: "#FCEEF3",
+    padding: 13,
+    borderRadius: 12,
+    marginTop: 14,
+  },
+
+  rawDataLabel: {
+    color: "#A28A95",
+    fontSize: 9,
+    fontWeight: "900",
+    letterSpacing: 1,
+  },
+
   rawData: {
-    color: "#64748B",
+    color: "#49313C",
     fontSize: 12,
     textAlign: "center",
     marginTop: 7,
   },
-  button: {
-    backgroundColor: "#16A36A",
-    width: "100%",
-    padding: 15,
-    borderRadius: 11,
-    alignItems: "center",
-    marginTop: 15,
+
+  rawDataFormat: {
+    color: "#A28A95",
+    fontSize: 10,
+    textAlign: "center",
+    marginTop: 9,
   },
+
+  button: {
+    backgroundColor: "#C66D8E",
+    width: "100%",
+    minHeight: 51,
+    paddingHorizontal: 17,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+    flexDirection: "row",
+    marginTop: 17,
+    shadowColor: "#C66D8E",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 7,
+    elevation: 3,
+  },
+
+  buttonPressed: {
+    opacity: 0.82,
+    transform: [{ scale: 0.98 }],
+  },
+
   buttonText: {
     color: "#FFFFFF",
-    fontSize: 14,
-    fontWeight: "bold",
-  },
-  infoCard: {
-    backgroundColor: "#EFF6FF",
-    borderRadius: 13,
-    padding: 17,
-    marginTop: 20,
-  },
-  infoTitle: {
-    color: "#1E40AF",
-    fontSize: 14,
-    fontWeight: "bold",
-    marginBottom: 7,
-  },
-  infoText: {
-    color: "#475569",
-    fontSize: 12,
-    lineHeight: 19,
-  },
-  backButton: {
-    alignItems: "center",
-    padding: 12,
-    marginTop: 12,
-  },
-  backText: {
-    color: "#64748B",
     fontSize: 13,
-    fontWeight: "600",
+    fontWeight: "800",
   },
+
+  buttonArrow: {
+    color: "#FFFFFF",
+    fontSize: 18,
+    fontWeight: "700",
+    marginLeft: 9,
+  },
+
+  infoCard: {
+    flexDirection: "row",
+    backgroundColor: "#FCEEF3",
+    borderRadius: 17,
+    padding: 15,
+    marginTop: 19,
+    borderWidth: 1,
+    borderColor: "#F2DCE5",
+  },
+
+  infoIcon: {
+    width: 37,
+    height: 37,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 11,
+  },
+
+  infoEmoji: {
+    fontSize: 18,
+  },
+
+  infoContent: {
+    flex: 1,
+  },
+
+  infoTitle: {
+    color: "#49313C",
+    fontSize: 12,
+    fontWeight: "900",
+    marginBottom: 5,
+  },
+
+  infoText: {
+    color: "#A28A95",
+    fontSize: 11,
+    lineHeight: 18,
+  },
+
+  loadingIcon: {
+    width: 75,
+    height: 75,
+    backgroundColor: "#FCEEF3",
+    borderRadius: 23,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 20,
+  },
+
+  permissionIcon: {
+    width: 80,
+    height: 80,
+    borderRadius: 25,
+    backgroundColor: "#FCEEF3",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 22,
+  },
+
+  largeEmoji: {
+    fontSize: 34,
+  },
+
+  backButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 14,
+    marginTop: 9,
+  },
+
+  backArrow: {
+    color: "#A28A95",
+    fontSize: 17,
+    marginRight: 7,
+  },
+
+  backText: {
+    color: "#A28A95",
+    fontSize: 12,
+    fontWeight: "700",
+  },
+
   footer: {
     textAlign: "center",
-    color: "#94A3B8",
-    fontSize: 12,
-    marginTop: 10,
+    color: "#A28A95",
+    fontSize: 9,
+    fontWeight: "700",
+    letterSpacing: 1.1,
+    marginTop: 8,
   },
 });

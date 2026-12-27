@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import {
-    ActivityIndicator,
-    Alert,
-    Image,
-    Platform,
-    Pressable,
-    StyleSheet,
-    Text,
-    View,
+  ActivityIndicator,
+  Alert,
+  Image,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
 
 import { File as ExpoFile } from "expo-file-system";
@@ -23,16 +24,12 @@ export default function ProfilePhotoScreen() {
   const { user } = useAuth();
 
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
-
   const [savedAvatarUrl, setSavedAvatarUrl] = useState<string | null>(null);
-
   const [selectedMimeType, setSelectedMimeType] = useState("image/jpeg");
 
   const [loadingProfile, setLoadingProfile] = useState(true);
   const [uploading, setUploading] = useState(false);
-
   const [message, setMessage] = useState("");
-
 
   const loadSavedPhoto = useCallback(async () => {
     if (!supabase || !user?.id) {
@@ -58,7 +55,6 @@ export default function ProfilePhotoScreen() {
           .from(BUCKET_NAME)
           .getPublicUrl(data.avatar_path);
 
-      
         setSavedAvatarUrl(`${publicData.publicUrl}?v=${Date.now()}`);
       } else {
         setSavedAvatarUrl(null);
@@ -78,12 +74,8 @@ export default function ProfilePhotoScreen() {
     void loadSavedPhoto();
   }, [loadSavedPhoto]);
 
-
-
- 
   async function pickProfileImage() {
     try {
-      
       const permission =
         await ImagePicker.requestMediaLibraryPermissionsAsync();
 
@@ -95,8 +87,6 @@ export default function ProfilePhotoScreen() {
         return;
       }
 
-
-
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ["images"],
         allowsEditing: true,
@@ -104,11 +94,10 @@ export default function ProfilePhotoScreen() {
         quality: 0.8,
       });
 
-
-
-
       if (result.canceled) return;
+
       const asset = result.assets[0];
+
       if (asset.fileSize && asset.fileSize > MAX_FILE_SIZE) {
         Alert.alert(
           "Ukuran Foto Terlalu Besar",
@@ -132,7 +121,6 @@ export default function ProfilePhotoScreen() {
     }
   }
 
-  // Membaca file foto 
   async function readImageFile(uri: string) {
     if (Platform.OS === "web") {
       const response = await fetch(uri);
@@ -140,6 +128,7 @@ export default function ProfilePhotoScreen() {
       if (!response.ok) {
         throw new Error("Gagal membaca file foto.");
       }
+
       return await response.arrayBuffer();
     }
 
@@ -147,31 +136,30 @@ export default function ProfilePhotoScreen() {
     return await file.bytes();
   }
 
-
-
   async function saveProfilePhoto() {
     if (!supabase) {
       Alert.alert("Supabase Tidak Tersedia", "Periksa konfigurasi Supabase.");
       return;
     }
+
     if (!user?.id) {
       Alert.alert("Belum Login", "Silakan login terlebih dahulu.");
       return;
     }
+
     if (!selectedImage) {
       Alert.alert("Pilih Foto", "Pilih foto dari galeri sebelum menyimpan.");
       return;
     }
+
     try {
       setUploading(true);
       setMessage("Sedang memproses foto...");
 
       const imageBytes = await readImageFile(selectedImage);
 
-  
-
-
       const filePath = `${user.id}/avatar`;
+
       const { error: uploadError } = await supabase.storage
         .from(BUCKET_NAME)
         .upload(filePath, imageBytes, {
@@ -179,11 +167,8 @@ export default function ProfilePhotoScreen() {
           cacheControl: "0",
           upsert: true,
         });
-        
+
       if (uploadError) throw uploadError;
-
-  
-
 
       const { error: databaseError } = await supabase
         .from("tapeat_profiles")
@@ -199,8 +184,6 @@ export default function ProfilePhotoScreen() {
         );
 
       if (databaseError) throw databaseError;
-
-
 
       const { data: publicData } = supabase.storage
         .from(BUCKET_NAME)
@@ -231,8 +214,6 @@ export default function ProfilePhotoScreen() {
     }
   }
 
-  
-
   function cancelSelectedImage() {
     setSelectedImage(null);
     setMessage("");
@@ -242,89 +223,111 @@ export default function ProfilePhotoScreen() {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.eyebrow}>TAPEAT • DEVICE ACCESS</Text>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* HEADER */}
+        <Text style={styles.eyebrow}>TAPEAT • DEVICE ACCESS</Text>
 
-      <Text style={styles.title}>Foto Profil</Text>
+        <Text style={styles.title}>Foto Profil</Text>
 
-      <Text style={styles.description}>
-        Gunakan foto dari galeri perangkat sebagai identitas profil akun TapEat
-        kamu.
-      </Text>
+        <Text style={styles.description}>
+          Gunakan foto dari galeri perangkat sebagai identitas profil akun
+          TapEat kamu.
+        </Text>
 
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>Preview Foto Profil</Text>
+        {/* PREVIEW FOTO */}
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Preview Foto Profil</Text>
 
-        <View style={styles.imageContainer}>
-          {loadingProfile ? (
-            <ActivityIndicator size="large" color="#2563EB" />
-          ) : displayedImage ? (
-            <Image
-              source={{ uri: displayedImage }}
-              style={styles.profileImage}
-            />
-          ) : (
-            <View style={styles.placeholder}>
-              <Text style={styles.placeholderText}>👤</Text>
-            </View>
+          <View style={styles.imageContainer}>
+            {loadingProfile ? (
+              <ActivityIndicator size="large" color="#C66D8E" />
+            ) : displayedImage ? (
+              <Image
+                source={{ uri: displayedImage }}
+                style={styles.profileImage}
+              />
+            ) : (
+              <View style={styles.placeholder}>
+                <Text style={styles.placeholderText}>👤</Text>
+              </View>
+            )}
+          </View>
+
+          <Text style={styles.imageDescription}>
+            {selectedImage
+              ? "Foto baru dipilih, belum disimpan."
+              : savedAvatarUrl
+                ? "Foto profil sudah tersimpan."
+                : "Belum ada foto profil."}
+          </Text>
+
+          {/* PILIH FOTO */}
+          <Pressable
+            style={[
+              styles.selectButton,
+              (uploading || loadingProfile) && styles.disabledButton,
+            ]}
+            onPress={pickProfileImage}
+            disabled={uploading || loadingProfile}
+          >
+            <Text style={styles.buttonText}>Pilih Foto dari Galeri</Text>
+          </Pressable>
+
+          {/* SIMPAN DAN BATAL */}
+          {selectedImage && (
+            <>
+              <Pressable
+                style={[styles.saveButton, uploading && styles.disabledButton]}
+                onPress={saveProfilePhoto}
+                disabled={uploading}
+              >
+                {uploading ? (
+                  <ActivityIndicator color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.buttonText}>Simpan Foto Profil</Text>
+                )}
+              </Pressable>
+
+              <Pressable
+                style={styles.cancelButton}
+                onPress={cancelSelectedImage}
+                disabled={uploading}
+              >
+                <Text style={styles.cancelText}>Batal</Text>
+              </Pressable>
+            </>
           )}
+
+          {message !== "" && <Text style={styles.message}>{message}</Text>}
         </View>
 
-        <Text style={styles.imageDescription}>
-          {selectedImage
-            ? "Foto baru dipilih, belum disimpan."
-            : savedAvatarUrl
-              ? "Foto profil sudah tersimpan."
-              : "Belum ada foto profil."}
-        </Text>
+        {/* INFORMASI */}
+        <View style={styles.infoCard}>
+          <View style={styles.infoIcon}>
+            <Text style={{ fontSize: 20 }}>ℹ️</Text>
+          </View>
 
-        <Pressable
-          style={styles.selectButton}
-          onPress={pickProfileImage}
-          disabled={uploading || loadingProfile}
-        >
-          <Text style={styles.buttonText}>Pilih Foto dari Galeri</Text>
-        </Pressable>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.infoTitle}>Informasi Penyimpanan</Text>
 
-        {selectedImage && (
-          <>
-            <Pressable
-              style={styles.saveButton}
-              onPress={saveProfilePhoto}
-              disabled={uploading}
-            >
-              {uploading ? (
-                <ActivityIndicator color="#FFFFFF" />
-              ) : (
-                <Text style={styles.buttonText}>Simpan Foto Profil</Text>
-              )}
-            </Pressable>
+            <Text style={styles.infoText}>
+              Foto profil disimpan menggunakan Supabase Storage dan dihubungkan
+              dengan ID akun pengguna. Foto dapat dimuat kembali ketika pengguna
+              membuka halaman ini.
+            </Text>
+          </View>
+        </View>
 
-            <Pressable
-              style={styles.cancelButton}
-              onPress={cancelSelectedImage}
-              disabled={uploading}
-            >
-              <Text style={styles.cancelText}>Batal</Text>
-            </Pressable>
-          </>
-        )}
-
-        {message !== "" && <Text style={styles.message}>{message}</Text>}
-      </View>
-
-      <View style={styles.infoCard}>
-        <Text style={styles.infoTitle}>Informasi Penyimpanan</Text>
-
-        <Text style={styles.infoText}>
-          Foto profil disimpan menggunakan Supabase Storage dan dihubungkan
-          dengan ID akun pengguna. Foto dapat dimuat kembali ketika pengguna
-          membuka halaman ini.
-        </Text>
-      </View>
-
-      <Text style={styles.footer}>
-        TapEat • Menggunakan expo-image-picker dan Supabase Storage
-      </Text>
+        {/* FOOTER */}
+        <View style={styles.footerContainer}>
+          <Text style={styles.footer}>
+            TapEat • Menggunakan expo-image-picker dan Supabase Storage
+          </Text>
+        </View>
+      </ScrollView>
     </View>
   );
 }
@@ -332,41 +335,49 @@ export default function ProfilePhotoScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F8FAFC",
-    padding: 24,
-    paddingTop: 30,
+    backgroundColor: "#FBF7F8",
+  },
+  content: {
+    padding: 20,
+    paddingTop: 35,
+    paddingBottom: 35,
   },
   eyebrow: {
     fontSize: 11,
     fontWeight: "bold",
-    color: "#2563EB",
+    color: "#C66D8E",
     letterSpacing: 1,
     marginBottom: 10,
   },
   title: {
     fontSize: 25,
     fontWeight: "bold",
-    color: "#172554",
+    color: "#563F4B",
     marginBottom: 9,
   },
   description: {
-    fontSize: 14,
+    fontSize: 13,
     lineHeight: 22,
-    color: "#64748B",
-    marginBottom: 25,
+    color: "#947D88",
+    marginBottom: 24,
   },
   card: {
     backgroundColor: "#FFFFFF",
-    borderRadius: 16,
+    borderRadius: 19,
     padding: 22,
     alignItems: "center",
     borderWidth: 1,
-    borderColor: "#E2E8F0",
+    borderColor: "#EBD5DE",
+    elevation: 2,
+    shadowColor: "#B76A86",
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
   },
   cardTitle: {
     fontSize: 17,
     fontWeight: "bold",
-    color: "#172554",
+    color: "#563F4B",
     marginBottom: 22,
   },
   imageContainer: {
@@ -381,13 +392,15 @@ const styles = StyleSheet.create({
     height: 150,
     borderRadius: 75,
     borderWidth: 3,
-    borderColor: "#DBEAFE",
+    borderColor: "#EBD5DE",
   },
   placeholder: {
     width: 150,
     height: 150,
     borderRadius: 75,
-    backgroundColor: "#E2E8F0",
+    backgroundColor: "#FCEEF3",
+    borderWidth: 2,
+    borderColor: "#EBD5DE",
     alignItems: "center",
     justifyContent: "center",
   },
@@ -396,32 +409,35 @@ const styles = StyleSheet.create({
   },
   imageDescription: {
     fontSize: 13,
-    color: "#64748B",
+    color: "#947D88",
     marginBottom: 22,
     textAlign: "center",
   },
   selectButton: {
     width: "100%",
-    backgroundColor: "#2563EB",
+    backgroundColor: "#C66D8E",
     padding: 15,
-    borderRadius: 11,
+    borderRadius: 12,
     alignItems: "center",
     marginBottom: 10,
   },
   saveButton: {
     width: "100%",
-    backgroundColor: "#16A36A",
+    backgroundColor: "#AD7188",
     padding: 15,
-    borderRadius: 11,
+    borderRadius: 12,
     alignItems: "center",
     marginBottom: 10,
+  },
+  disabledButton: {
+    opacity: 0.6,
   },
   cancelButton: {
     padding: 10,
     alignItems: "center",
   },
   cancelText: {
-    color: "#64748B",
+    color: "#947D88",
     fontWeight: "600",
   },
   buttonText: {
@@ -432,31 +448,47 @@ const styles = StyleSheet.create({
   message: {
     fontSize: 12,
     lineHeight: 19,
-    color: "#475569",
+    color: "#947D88",
     textAlign: "center",
     marginTop: 12,
   },
   infoCard: {
-    backgroundColor: "#EFF6FF",
-    borderRadius: 13,
+    flexDirection: "row",
+    alignItems: "flex-start",
+    backgroundColor: "#FCEEF3",
+    borderRadius: 15,
     padding: 17,
     marginTop: 20,
+    gap: 12,
+    borderWidth: 1,
+    borderColor: "#F2DCE5",
+  },
+  infoIcon: {
+    width: 35,
+    height: 35,
+    borderRadius: 11,
+    backgroundColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center",
   },
   infoTitle: {
-    color: "#1E40AF",
+    color: "#B9577C",
     fontWeight: "bold",
     fontSize: 14,
     marginBottom: 7,
   },
   infoText: {
-    color: "#475569",
+    color: "#806B76",
     fontSize: 12,
     lineHeight: 19,
   },
+  footerContainer: {
+    alignItems: "center",
+    marginTop: 25,
+  },
   footer: {
     textAlign: "center",
-    color: "#94A3B8",
+    color: "#A28A95",
     fontSize: 11,
-    marginTop: 25,
   },
 });
