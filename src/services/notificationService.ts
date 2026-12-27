@@ -28,7 +28,6 @@ export async function requestNotificationPermission() {
       name: "Notifikasi TapEat",
       importance: Notifications.AndroidImportance.MAX,
       vibrationPattern: [0, 250, 250, 250],
-      sound: "default",
     });
   }
 

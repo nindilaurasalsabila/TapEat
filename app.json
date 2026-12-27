@@ -2,6 +2,7 @@
   "expo": {
     "name": "TapEat",
     "slug": "project_mobile",
+    "owner": "anonestia",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
@@ -44,9 +45,13 @@
       "reactCompiler": true
     },
     "extra": {
-      "router": {},
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
       "eas": {
-        "projectId": "5819467d-e724-456e-b7a0-72a306b66050"
+        "projectId": "aafdaf78-75c3-4274-af01-9b91edd97269"
       }
     }
   }
